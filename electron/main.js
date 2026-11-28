@@ -1905,10 +1905,10 @@ async function bootstrapSlpService(baseUrl, onProgress) {
 }
 
 /**
- * The stages of startup, in the order the splash lists them. Every launch walks
- * all of them: a stage with nothing to do (no install needed, a service already
- * running) is passed straight through and shows as done, so the list reads the
- * same on a first run and on the hundredth.
+ * The stages of startup, in order. The splash names the current one and counts
+ * it ("3 of 5"). Every launch walks all of them: a stage with nothing to do (no
+ * install needed, a service already running) is passed straight through, so the
+ * count reads the same on a first run and on the hundredth.
  */
 const SPLASH_STEPS = [
   { id: 'components', label: 'Checking components' },
@@ -1919,7 +1919,7 @@ const SPLASH_STEPS = [
 ];
 
 // How long the finished splash stays up before the main window replaces it —
-// long enough to see the last step tick, short enough not to read as a wait.
+// long enough to see the bar fill, short enough not to read as a wait.
 const SPLASH_FINISH_MS = 500;
 
 /**
@@ -1931,8 +1931,8 @@ const SPLASH_FINISH_MS = 500;
  *   index    — the current step in SPLASH_STEPS
  *   fraction — how far through that step, 0..1, or null when it can't be measured
  *   percent  — the one bar: overall progress across all steps, never moving back
- *   message  — detail the step list can't give (a download's size); empty when
- *              there is none, since the list already names the step
+ *   message  — detail the step name can't give (a download's size); empty when
+ *              there is none, since the splash already names the step
  */
 const splashState = { index: 0, fraction: null, percent: 0, message: '', error: null };
 
@@ -1969,9 +1969,9 @@ function setSplashState(patch) {
 }
 
 /**
- * Move the splash to a step, marking everything before it done. Never moves
- * back: the repair path restarts the service from inside the workspace step,
- * and the list should not un-tick what the user already watched finish.
+ * Move the splash to a step. Never moves back: the repair path restarts the
+ * service from inside the workspace step, and the splash should not return to
+ * a step the user already watched finish.
  */
 function setSplashStep(id, message) {
   const index = SPLASH_STEPS.findIndex((step) => step.id === id);
@@ -1979,16 +1979,20 @@ function setSplashStep(id, message) {
   setSplashState({ index, fraction: null, message: message || '' });
 }
 
-/** Tick the last step and fill the bar, then give it a moment on screen. */
+/** Show the last step and fill the bar, then give it a moment on screen. */
 async function finishSplash() {
   if (!splashWindow || splashWindow.isDestroyed()) return;
+  // Test override: SPLASH_HOLD_MS=15000 keeps the splash up on the step it
+  // reached, so it can be looked at on a machine where startup takes a second.
+  const holdMs = Number(process.env.SPLASH_HOLD_MS) || 0;
+  if (holdMs > 0) await new Promise((resolve) => setTimeout(resolve, holdMs));
   setSplashStep('launch');
   await new Promise((resolve) => setTimeout(resolve, SPLASH_FINISH_MS));
 }
 
 /**
- * Report progress within the current splash step: the status line under the
- * step list, and how far through the step the bar should sit.
+ * Report progress within the current splash step: the detail line under the
+ * step name, and how far through the step the bar should sit.
  *
  * @param {object} data - Progress data:
  *   { status: 'downloading', downloaded: number, total: number }
@@ -2495,7 +2499,7 @@ const DEFAULT_MODEL_DOWNLOAD_MB = 800;
 
 /**
  * A window to hang the sheet on, or null for a free-standing alert. Only the
- * main window qualifies: the splash is a 400x310 frameless transparent panel,
+ * main window qualifies: the splash is a 560x340 frameless transparent panel,
  * and a sheet dropped onto that reads as a dialog with no owner anyway — a
  * centered app-modal alert is clearer during startup.
  */
@@ -3968,8 +3972,8 @@ function createSplashWindow() {
   if (splashWindow && !splashWindow.isDestroyed()) return splashWindow;
 
   splashWindow = new BrowserWindow({
-    width: 400,
-    height: 310,
+    width: 560,
+    height: 340,
     transparent: true,
     frame: false,
     resizable: false,

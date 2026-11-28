@@ -8,7 +8,6 @@
       --sl-bg-base: #000000;
       --sl-bg-surface-1: #1a1a1a;
       --sl-bg-surface-2: #2a2a2a;
-      --sl-bg-surface-3: #3a3a3a;
       --sl-brand-primary: #ec4899;
       --sl-text-primary: #ffffff;
       --sl-text-secondary: #e5e7eb;
@@ -31,8 +30,13 @@
       -webkit-app-region: drag;
     }
 
+    /* A landscape card in the IDE-splash manner: the name large at the top
+       left, artwork filling the right, one status line at the foot and the
+       progress bar flush along the bottom edge. */
     .splash-container {
+      position: relative;
       background: var(--sl-bg-base);
+      border: 1px solid var(--sl-border-default);
       border-radius: 8px;
       width: 100%;
       height: 100%;
@@ -40,47 +44,67 @@
       flex-direction: column;
       box-sizing: border-box;
       overflow: hidden;
-      padding: 24px;
-      gap: 20px;
     }
 
-    /* Brand: the app-icon tile beside the wordmark. */
-    .brand {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
+    /* Artwork: the lantern from the app icon, oversized and running off the
+       card, with its light spilling out to the left as loose pixels. Drawn
+       from the theme: the body a step off the background, the panes the
+       background itself so they read as openings, the glow and the loose
+       pixels in the accent. */
+    .art {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 76% 62%,
+          color-mix(in srgb, var(--sl-brand-primary) 16%, transparent),
+          transparent 58%);
     }
 
-    .brand-tile {
-      width: 40px;
-      height: 40px;
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-sizing: border-box;
-      border-radius: 10px;
-      border: 1px solid rgba(10, 10, 20, 0.1);
-      background: linear-gradient(180deg, #ffffff, #f0f0f3);
+    .art svg {
+      position: absolute;
+      top: 24px;
+      right: -44px;
+      height: 380px;
     }
 
-    .brand-tile svg {
-      width: 26px;
-      height: 26px;
+    .art-body {
+      fill: var(--sl-bg-surface-2);
     }
 
-    .brand-text {
+    .art-pane {
+      fill: var(--sl-bg-base);
+    }
+
+    .art-light {
+      fill: var(--sl-brand-primary);
+    }
+
+    .content {
+      position: relative;
+      flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
-      gap: 2px;
-      min-width: 0;
+      justify-content: space-between;
+      padding: 24px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
 
     .logo {
       display: flex;
-      gap: 6px;
-      font-size: 22px;
+      gap: 8px;
+      font-size: 30px;
       font-weight: 600;
       letter-spacing: -0.02em;
       line-height: 1.1;
@@ -94,134 +118,82 @@
       color: var(--sl-brand-primary);
     }
 
-    .tagline {
-      color: var(--sl-text-disabled);
-      font-size: 10px;
-    }
-
-    /* Progress: the steps, the status line and the bar read as one block,
-       pinned to the foot of the window under the brand. */
-    .progress {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      gap: 16px;
-    }
-
-    /* Steps: every stage of startup, in order, with the current one lit. */
-    .steps {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-
-    .step {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-size: 12px;
-      color: var(--sl-text-faint);
-      transition: color 0.3s ease;
-    }
-
-    .step.done {
-      color: var(--sl-text-disabled);
-    }
-
-    .step.active {
-      color: var(--sl-text-secondary);
-      font-weight: 600;
-    }
-
-    .step.failed {
-      color: var(--splash-error);
-      font-weight: 600;
-    }
-
-    /* A square per step, in the lantern's pixel style: outlined while waiting,
-       pulsing while running, filled once done. */
-    .step-mark {
-      width: 10px;
-      height: 10px;
-      flex-shrink: 0;
-      box-sizing: border-box;
-      border-radius: 2px;
-      border: 1.5px solid var(--sl-bg-surface-3);
-      transition: background 0.3s ease, border-color 0.3s ease;
-    }
-
-    .step.done .step-mark {
-      border-color: var(--sl-brand-primary);
-      background: var(--sl-brand-primary);
-    }
-
-    .step.active .step-mark {
-      border-color: var(--sl-brand-primary);
-      background: var(--sl-brand-primary);
-      animation: pulse 1s ease-in-out infinite;
-    }
-
-    .step.failed .step-mark {
-      border-color: var(--splash-error);
-      background: var(--splash-error);
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.25; }
-    }
-
-    /* One progress bar for the whole of startup. */
-    .splash-footer {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
+    /* Neutral outlined label, per the app's badge style. */
     .version {
-      align-self: flex-end;
-      font-size: 10px;
-      color: var(--sl-text-faint);
+      padding: 2px 6px;
+      border: 1px solid var(--sl-border-default);
+      border-radius: 4px;
+      font-size: 9px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--sl-text-disabled);
       font-variant-numeric: tabular-nums;
     }
 
-    .status-row {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 11px;
-      color: var(--sl-text-disabled);
+    .version:empty {
+      display: none;
     }
 
+    .tagline {
+      color: var(--sl-text-disabled);
+      font-size: 11px;
+    }
+
+    /* Status: which step startup is on, and under it whatever the step name
+       can't say (a download's size, an error). */
+    .status {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      /* Stops short of the lantern, so text never runs across the artwork. */
+      max-width: 270px;
+    }
+
+    .status-step {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--sl-text-secondary);
+    }
+
+    .status-count {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--sl-text-disabled);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Keeps its line when empty, so the step name doesn't jump as detail
+       comes and goes. */
     .status-text {
-      flex: 1;
-      min-width: 0;
+      min-height: 14px;
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--sl-text-disabled);
+      font-variant-numeric: tabular-nums;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .status-text.error {
+    .status.error .status-step,
+    .status.error .status-text {
       color: var(--splash-error);
-      font-weight: 600;
+    }
+
+    .status.error .status-text {
       white-space: normal;
     }
 
-    .status-percent {
-      flex-shrink: 0;
-      font-variant-numeric: tabular-nums;
-    }
-
+    /* One progress bar for the whole of startup, along the card's bottom edge. */
     .progress-bar {
+      position: relative;
       width: 100%;
-      height: 4px;
+      height: 3px;
+      flex-shrink: 0;
       background: var(--sl-bg-surface-2);
-      border-radius: 2px;
       overflow: hidden;
     }
 
@@ -229,7 +201,6 @@
       height: 100%;
       width: 0%;
       background: var(--sl-brand-primary);
-      border-radius: 2px;
       position: relative;
       overflow: hidden;
       transition: width 0.4s ease;
@@ -258,34 +229,40 @@
 
 <body>
   <div class="splash-container">
-    <div class="brand">
-      <div class="brand-tile">
-        <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
-          <path fill="#0a0a0f" d="M3 0h3v2h2v1h-1v5h1v1h-7v-1h1v-5h-1v-1h2zM4 1v1h1v-1z" fill-rule="evenodd" />
-          <path fill="#ec4899" d="M3 4h1v3h-1zM5 4h1v3h-1z" />
-        </svg>
-      </div>
-      <div class="brand-text">
-        <div class="logo">
-          <span class="logo-text">docent</span><span class="logo-studio">studio</span>
+    <div class="art" aria-hidden="true">
+      <svg viewBox="-4 0 13 9" shape-rendering="crispEdges">
+        <path class="art-body" d="M3 0h3v2h2v1h-1v5h1v1h-7v-1h1v-5h-1v-1h2zM4 1v1h1v-1z" fill-rule="evenodd" />
+        <path class="art-pane" d="M3 4h1v3h-1zM5 4h1v3h-1z" />
+        <path class="art-light" opacity="0.2" d="M0 3h1v1h-1z" />
+        <path class="art-light" opacity="0.12" d="M-1 4h1v1h-1z" />
+        <path class="art-light" opacity="0.08" d="M0 5h1v1h-1z" />
+        <path class="art-light" opacity="0.05" d="M-2 3h1v1h-1z" />
+        <path class="art-light" opacity="0.03" d="M-1 2h1v1h-1z" />
+      </svg>
+    </div>
+
+    <div class="content">
+      <div class="brand">
+        <div class="brand-row">
+          <div class="logo">
+            <span class="logo-text">docent</span><span class="logo-studio">studio</span>
+          </div>
+          <span class="version" id="version"></span>
         </div>
-        <div class="tagline">Your private AI assistant: documents, systems, skills</div>
+        <div class="tagline">Your personal AI assistant</div>
+      </div>
+
+      <div class="status" id="status">
+        <div class="status-step">
+          <span id="status-step"></span>
+          <span class="status-count" id="status-count"></span>
+        </div>
+        <div class="status-text" id="status-text"></div>
       </div>
     </div>
 
-    <div class="progress">
-      <ol class="steps" id="steps"></ol>
-
-      <div class="splash-footer">
-        <div class="status-row">
-          <span class="status-text" id="status-text"></span>
-          <span class="status-percent" id="status-percent">0%</span>
-        </div>
-        <div class="progress-bar">
-          <div class="progress-fill busy" id="progress-fill"></div>
-        </div>
-        <span class="version" id="version"></span>
-      </div>
+    <div class="progress-bar">
+      <div class="progress-fill busy" id="progress-fill"></div>
     </div>
   </div>
 
@@ -296,7 +273,7 @@
     //
     //   { steps: [{ id, label }], index, percent, busy, message, error, version }
 
-    // The status line is for what the step list can't say (a download's size,
+    // The detail line is for what the step name can't say (a download's size,
     // an error). A message that only repeats the current step's label is noise.
     function sameText(a, b) {
       var norm = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); };
@@ -304,40 +281,17 @@
     }
 
     window.renderSplash = function (state) {
-      var list = document.getElementById('steps');
-      if (list.children.length !== state.steps.length) {
-        list.innerHTML = '';
-        state.steps.forEach(function (step) {
-          var li = document.createElement('li');
-          li.className = 'step';
-          var mark = document.createElement('span');
-          mark.className = 'step-mark';
-          var label = document.createElement('span');
-          label.textContent = step.label;
-          li.appendChild(mark);
-          li.appendChild(label);
-          list.appendChild(li);
-        });
-      }
-
-      Array.prototype.forEach.call(list.children, function (li, i) {
-        var status = '';
-        if (i < state.index) status = 'done';
-        else if (i === state.index) status = state.error ? 'failed' : 'active';
-        li.className = 'step' + (status ? ' ' + status : '');
-      });
-
-      var text = document.getElementById('status-text');
-      var current = state.steps[state.index];
+      var current = state.steps[Math.min(state.index, state.steps.length - 1)];
       var detail = current && sameText(state.message, current.label) ? '' : state.message;
-      text.textContent = state.error || detail || '';
-      text.className = 'status-text' + (state.error ? ' error' : '');
 
-      var percent = Math.max(0, Math.min(100, Math.round(state.percent || 0)));
-      var count = Math.min(state.index + 1, state.steps.length) + ' of ' + state.steps.length;
-      document.getElementById('status-percent').textContent = state.error ? '' : count + ' · ' + percent + '%';
+      document.getElementById('status').className = 'status' + (state.error ? ' error' : '');
+      document.getElementById('status-step').textContent = current ? current.label : '';
+      document.getElementById('status-count').textContent =
+        Math.min(state.index + 1, state.steps.length) + ' of ' + state.steps.length;
+      document.getElementById('status-text').textContent = state.error || detail || '';
       document.getElementById('version').textContent = state.version ? 'v' + state.version : '';
 
+      var percent = Math.max(0, Math.min(100, Math.round(state.percent || 0)));
       var fill = document.getElementById('progress-fill');
       fill.style.width = percent + '%';
       fill.className = 'progress-fill'
