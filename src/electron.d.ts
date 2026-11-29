@@ -487,8 +487,8 @@ export interface ElectronAPI {
   // System info
   isElectron: boolean;
   // Native clipboard (bypasses web clipboard restrictions in Electron)
-  writeClipboard: (text: string) => void;
-  readClipboard: () => string;
+  writeClipboard: (text: string) => Promise<void>;
+  readClipboard: () => Promise<string>;
   openInFinder: (filePath: string, options?: { createIfMissing?: boolean }) => void;
   showItemInFolder: (filePath: string) => Promise<boolean>;
   openDocumentReference: (filePath: string, documentId?: string, projectId?: string) => Promise<{ success: boolean; path?: string; error?: string }>;
