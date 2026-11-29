@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer, clipboard } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
 const { createTitlebarOnDOMContentLoaded, TitlebarColor } = require('custom-electron-titlebar');
 
 let titlebarInstance = null;
@@ -411,9 +411,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveBinaryFile: (fileName, buffer) => ipcRenderer.invoke('save-binary-file', fileName, buffer),
   // Check if running in Electron
   isElectron: true,
-  // Native clipboard (bypasses web clipboard restrictions in Electron)
-  writeClipboard: (text) => clipboard.writeText(text),
-  readClipboard: () => clipboard.readText(),
+  // Native clipboard (bypasses web clipboard restrictions in Electron). The
+  // clipboard module lives in the main process only since Electron 44.
+  writeClipboard: (text) => ipcRenderer.invoke('clipboard-write-text', text),
+  readClipboard: () => ipcRenderer.invoke('clipboard-read-text'),
   // System info
   platform: process.platform,
   versions: {

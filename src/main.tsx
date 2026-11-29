@@ -15,11 +15,8 @@ const Router = isElectron ? HashRouter : BrowserRouter;
 if (isElectron && window.electronAPI?.writeClipboard) {
   Object.defineProperty(navigator, 'clipboard', {
     value: {
-      writeText: (text: string) => {
-        window.electronAPI!.writeClipboard(text);
-        return Promise.resolve();
-      },
-      readText: () => Promise.resolve(window.electronAPI!.readClipboard?.() ?? ''),
+      writeText: (text: string) => window.electronAPI!.writeClipboard(text),
+      readText: () => window.electronAPI!.readClipboard(),
     },
     configurable: true,
   });

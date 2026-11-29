@@ -1,7 +1,7 @@
 // Initialize logging first so everything below (including early startup
 // failures) is captured to the OS-standard log file. Overrides console.*.
 require('./logger');
-const { app, BrowserWindow, Menu, screen, shell, ipcMain, dialog, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, screen, shell, ipcMain, dialog, nativeTheme, clipboard } = require('electron');
 const { setupTitlebarAndAttachToWindow } = require('custom-electron-titlebar/main');
 const path = require('path');
 const fs = require('fs');
@@ -54,6 +54,13 @@ ipcMain.handle('get-machine-id', async () => {
     return null;
   }
 });
+
+// Native clipboard for the renderer (the clipboard module is main-process only)
+ipcMain.handle('clipboard-write-text', async (event, text) => {
+  await clipboard.writeText(String(text ?? ''));
+});
+
+ipcMain.handle('clipboard-read-text', async () => clipboard.readText());
 
 // Open external URL in system browser
 ipcMain.handle('open-external', async (event, url) => {
