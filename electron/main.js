@@ -3723,6 +3723,59 @@ ipcMain.handle('slp-mcp-catalog', async () => {
   return { success: true, entries };
 });
 
+// Docent Studio has no coding tools, so the coding models (GLM, Qwen Coder)
+// stay out of its picker. The cloud catalog decides which those are:
+// /v1/models?docent=true is the catalog without them, and whatever the full
+// catalog has beyond it is hidden here. SLP's own /v1/models doesn't carry the
+// distinction, so the cloud is asked directly. Comparing the two lists, rather
+// than keeping only the docent one, leaves alone any model the anonymous
+// catalog doesn't list at all (internal ones, say).
+const DOCENT_HIDDEN_TTL_MS = 15 * 60_000;
+const DOCENT_HIDDEN_RETRY_MS = 60_000;
+const DOCENT_HIDDEN_STORE_KEY = 'docent_hidden_models';
+let docentHiddenModels = null; // Set of model names; null until first asked
+let docentHiddenCheckedAt = 0;
+let docentHiddenPromise = null;
+
+async function fetchCloudModelNames(query) {
+  const res = await fetch(`${BASE_URL}/v1/models?${query}`, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const list = await res.json();
+  if (!Array.isArray(list)) throw new Error('unexpected catalog shape');
+  return list.map((m) => m.name);
+}
+
+function getDocentHiddenModels() {
+  const age = Date.now() - docentHiddenCheckedAt;
+  if (docentHiddenModels && age < DOCENT_HIDDEN_TTL_MS) return Promise.resolve(docentHiddenModels);
+  if (docentHiddenPromise) return docentHiddenPromise;
+  docentHiddenPromise = (async () => {
+    try {
+      const [all, docent] = await Promise.all([
+        fetchCloudModelNames('types=all'),
+        fetchCloudModelNames('types=all&docent=true'),
+      ]);
+      const shown = new Set(docent);
+      docentHiddenModels = new Set(all.filter((name) => !shown.has(name)));
+      docentHiddenCheckedAt = Date.now();
+      store.set(DOCENT_HIDDEN_STORE_KEY, [...docentHiddenModels]);
+    } catch (err) {
+      console.warn('[Models] Could not check which models Docent hides:', err.message);
+      // Offline or the cloud is down: keep the last answer, from this run or
+      // an earlier one, and ask again in a minute rather than on every list.
+      if (!docentHiddenModels) {
+        const saved = store.get(DOCENT_HIDDEN_STORE_KEY, []);
+        docentHiddenModels = new Set(Array.isArray(saved) ? saved : []);
+      }
+      docentHiddenCheckedAt = Date.now() - DOCENT_HIDDEN_TTL_MS + DOCENT_HIDDEN_RETRY_MS;
+    } finally {
+      docentHiddenPromise = null;
+    }
+    return docentHiddenModels;
+  })();
+  return docentHiddenPromise;
+}
+
 // Fetch catalog + per-project model state in parallel and merge into a single
 // model list. Without a project (e.g. on Settings) it falls back to the legacy
 // workspace (app-default) endpoint.
@@ -3734,7 +3787,7 @@ async function fetchModelsWithMerge(projectId) {
     ? `${baseUrl}/v1/projects/${encodeURIComponent(projectId)}/models`
     : `${baseUrl}/v1/models/workspace`;
 
-  const [modelsRes, stateRes] = await Promise.all([
+  const [modelsRes, stateRes, hidden] = await Promise.all([
     fetch(`${baseUrl}/v1/models`).catch((err) => {
       console.warn('[Models] Error fetching catalog:', err.message);
       return null;
@@ -3743,11 +3796,13 @@ async function fetchModelsWithMerge(projectId) {
       console.warn('[Models] Error fetching model state:', err.message);
       return null;
     }),
+    getDocentHiddenModels(),
   ]);
 
   if (!modelsRes || !modelsRes.ok) return null;
   const catalog = await modelsRes.json();
-  const models = Array.isArray(catalog) ? catalog : (catalog.data || catalog.models || []);
+  const listed = Array.isArray(catalog) ? catalog : (catalog.data || catalog.models || []);
+  const models = listed.filter((m) => !hidden.has(m.name));
 
   const stateMap = new Map();
   if (stateRes && stateRes.ok) {
