@@ -88,7 +88,7 @@ export default function RightSidebar({
   onSaveSkills,
   onRefreshSkills,
 }: RightSidebarProps) {
-  const { textModelEnabled } = useModelStatus();
+  const { textModelEnabled, toolModelEnabled } = useModelStatus();
   const { themeId, theme } = useThemeContext();
   const isMc = themeId === 'minecraft';
   // Themed rail icon for the active theme: the theme's own embedded SVG (from
@@ -365,6 +365,7 @@ export default function RightSidebar({
               project={selectedProject}
               onDeleteDocument={onDeleteDocument}
               docIcon={docIcon}
+              needsToolModel={!toolModelEnabled}
             />
           )}
 
