@@ -107,6 +107,10 @@ function setPhase(record, phase, label = null) {
 
 function pushStatus(record, step, message) {
   if (!message) return;
+  // The backend repeats "Waiting for <model>…" every few seconds while the
+  // model is quiet. A repeat is the same step still going, not a new one.
+  const last = record.statuses[record.statuses.length - 1];
+  if (last && last.step === (step ?? null) && last.message === message) return;
   record.statuses.push({ step: step ?? null, message, at: Date.now() });
   emit(record, { type: 'status', step: step ?? null, message });
 }
@@ -495,7 +499,10 @@ function armTimers(record) {
   if (record.inactivityTimer) clearTimeout(record.inactivityTimer);
   record.queuedTimer = setTimeout(() => {
     if (record.phase === 'queued') {
-      pushStatus(record, 'queued', 'Still waiting — another conversation is generating');
+      // No token yet. Usually the model is writing something that isn't
+      // shown (a long tool call, an image); sometimes it is waiting its turn.
+      // Nothing on the wire says which, so claim neither.
+      pushStatus(record, 'queued', 'Still working — nothing to show yet');
     }
   }, QUEUED_NOTICE_MS);
 
