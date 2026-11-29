@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { runTrace, turnDuration, fmtMs, TraceTurn } from '@/app/services/run-trace.service';
 import { FlowLog } from './routing-trace';
 
@@ -126,6 +126,31 @@ export default function LogsPanel({ projectId }: { projectId?: string }) {
 
   const latest = turns[0];
 
+  // Follow the run: each new step lands below the fold of a long log, so the
+  // panel keeps its end in view, the way a terminal does. Scrolling up to read
+  // lets go of it; scrolling back to the end, or a new run, takes it up again.
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const following = useRef(true);
+  const stepCount = latest?.steps.length ?? 0;
+  const runId = latest?.id;
+
+  useEffect(() => {
+    const scroller = endRef.current?.closest('.sidebar-scroll');
+    if (!scroller) return;
+    const onScroll = () => {
+      following.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, [runId]);
+
+  useEffect(() => { following.current = true; }, [runId]);
+
+  useLayoutEffect(() => {
+    const scroller = endRef.current?.closest('.sidebar-scroll');
+    if (scroller && following.current) scroller.scrollTop = scroller.scrollHeight;
+  }, [runId, stepCount, live]);
+
   if (!latest) {
     return (
       <Card>
@@ -163,6 +188,7 @@ export default function LogsPanel({ projectId }: { projectId?: string }) {
       }
     >
       <FlowLog turn={latest} now={now} />
+      <div ref={endRef} />
     </Card>
   );
 }
