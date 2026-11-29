@@ -1417,7 +1417,11 @@ export default function Chat(props: {
                         <Box className="flex-1 min-w-0">
                           <div className="chat-paper p-3 md:p-5 text-sl-text-primary text-sm md:text-base leading-relaxed">
                             <div className="prose max-w-none chat-content">
-                              {msg.is_new && !msg.content ? (
+                              {/* Nothing to read yet, which includes a reply that is
+                                  only whitespace so far: a model writing a tool call
+                                  sends a blank line first, and rendering that as
+                                  markdown draws nothing, caret included. */}
+                              {msg.is_new && !(msg.content || '').trim() ? (
                                 <span className="inline-block w-2 h-4 rounded-sm animate-pulse" style={{ backgroundColor: 'var(--sl-text-primary)' }} />
                               ) : (
                                 <Streamdown
