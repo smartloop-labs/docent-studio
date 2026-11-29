@@ -7,6 +7,7 @@ import { beginSend, useChatSession, useChatStream } from '@/app/contexts/ChatSes
 import { StreamingMarker } from '@/app/components/activity-spinner';
 
 import { Streamdown, defaultRehypePlugins, defaultRemarkPlugins } from 'streamdown';
+import ChatImage from './chat-image';
 import "streamdown/styles.css";
 import { visit, SKIP } from 'unist-util-visit';
 import { createCodePlugin } from "@streamdown/code";
@@ -155,6 +156,12 @@ interface OpenTabRequest {
   title: string;
   data?: any;
 }
+
+// An image in a reply fits the message and can be saved (see ChatImage).
+// Defined once: a new object each render would remount every image.
+const chatComponents = {
+  img: ({ src, alt }: { src?: string; alt?: string }) => <ChatImage src={src} alt={alt} />,
+};
 
 // Streamdown sanitizes markdown links through rehype-sanitize (defaultSchema, which
 // only permits http/https/mailto/... href protocols) and then rehype-harden. A local
@@ -1430,6 +1437,7 @@ export default function Chat(props: {
                                   caret="block"
                                   controls={false}
                                   linkSafety={{ enabled: false }}
+                                  components={chatComponents}
                                   rehypePlugins={chatRehypePlugins}
                                   remarkPlugins={chatRemarkPlugins}
                                   plugins={{ code, mermaid, math, cjk }}>
