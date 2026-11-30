@@ -78,6 +78,8 @@ type Session = {
 export function useVoiceInput(onTranscript: (text: string) => void) {
   const [state, setState] = useState<VoiceState>({ phase: 'idle' });
   const session = useRef<Session | null>(null);
+  /** Set while the microphone is being opened, so a second press starts nothing. */
+  const starting = useRef(false);
   const deliver = useRef(onTranscript);
   deliver.current = onTranscript;
 
@@ -163,6 +165,8 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
   }, [finish, release]);
 
   const start = useCallback(async () => {
+    if (starting.current || session.current) return;
+    starting.current = true;
     let media: MediaStream | null = null;
     let context: AudioContext | null = null;
     try {
@@ -230,6 +234,8 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
       media?.getTracks().forEach((track) => track.stop());
       if (context && context.state !== 'closed') void context.close();
       setState({ phase: 'error', message: describe(err) });
+    } finally {
+      starting.current = false;
     }
   }, [pump, release, show]);
 

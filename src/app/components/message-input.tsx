@@ -9,6 +9,10 @@ import { useVoiceInput } from '@/app/hooks/useVoiceInput';
 import FileAttacher from './file-attacher';
 import { useThemeContext } from '@/app/contexts/ThemeContext';
 
+const IS_MAC = (window as any).electronAPI?.platform === 'darwin';
+/** Starts dictation and, pressed again, finishes it. Listed in keybinds-dialog. */
+const DICTATE_KEYS = IS_MAC ? '⌘⇧A' : 'Ctrl+Shift+A';
+
 export interface SkillOption {
   name: string;
   description?: string;
@@ -112,7 +116,36 @@ export default function MessageInput({
       : voice.state.phase === 'idle' ? ''
         : voice.state.loading ? 'Getting the speech model…'
           : voice.state.phase === 'listening' ? 'Listening…' : 'Transcribing…';
-  const voiceTooltip = allowVoice ? 'Dictate your prompt' : 'Voice input is not available';
+  const voiceTooltip = allowVoice ? `Dictate your prompt (${DICTATE_KEYS})` : 'Voice input is not available';
+  const voiceBlocked = !allowVoice || disabled || isLoading;
+
+  // Dictation from the keyboard: the shortcut starts it and, pressed again,
+  // is Done; Esc is Cancel. Heard ahead of everything else in the window, so
+  // that Esc cancels the recording and nothing besides (not the reply being
+  // written, not the skill picker).
+  const voiceKeys = useRef({ voice, voiceBlocked });
+  voiceKeys.current = { voice, voiceBlocked };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const { voice: v, voiceBlocked: blocked } = voiceKeys.current;
+      const phase = v.state.phase;
+      if (e.key === 'Escape') {
+        if (phase !== 'listening' && phase !== 'transcribing') return;
+        e.preventDefault();
+        e.stopPropagation();
+        v.cancel();
+        inputRef.current?.focus();
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.code !== 'KeyA') return;
+      e.preventDefault();
+      if (e.repeat) return;
+      if (phase === 'listening') v.done();
+      else if (phase !== 'transcribing' && !blocked) void v.start();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
   // One 28px outlined box, the same as Attach, the model pill and Send —
   // stated outright rather than left to padding and glyph size.
   const voiceButtonSx = (color: string, border: string) => ({
@@ -532,7 +565,7 @@ export default function MessageInput({
             )}
             {recording ? (
               <>
-                <Tooltip title="Cancel" placement="top" arrow>
+                <Tooltip title="Cancel (Esc)" placement="top" arrow>
                   <IconButton
                     onClick={() => { voice.cancel(); inputRef.current?.focus(); }}
                     aria-label="Cancel dictation"
@@ -542,7 +575,7 @@ export default function MessageInput({
                     <CloseRoundedIcon sx={{ fontSize: 16 }} />
                   </IconButton>
                 </Tooltip>
-                <Tooltip title="Done" placement="top" arrow>
+                <Tooltip title={`Done (${DICTATE_KEYS})`} placement="top" arrow>
                   <span className="flex items-center">
                     <IconButton
                       disabled={voicePhase === 'transcribing'}
@@ -560,7 +593,7 @@ export default function MessageInput({
               <Tooltip title={voiceTooltip} placement="top" arrow>
                 <span className="flex items-center">
                   <IconButton
-                    disabled={!allowVoice || disabled || isLoading}
+                    disabled={voiceBlocked}
                     onClick={() => void voice.start()}
                     aria-label={voiceTooltip}
                     size="small"
