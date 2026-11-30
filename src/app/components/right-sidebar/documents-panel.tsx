@@ -19,9 +19,11 @@ interface DocumentsPanelProps {
   project: any;
   /** The active theme's document glyph, supplied by the shell. */
   docIcon: (size?: number) => ReactNode;
+  /** No enabled model calls tools, so nothing enabled can read the documents. */
+  needsToolModel?: boolean;
 }
 
-export default function DocumentsPanel({ docs, project, onDeleteDocument, docIcon }: DocumentsPanelProps) {
+export default function DocumentsPanel({ docs, project, onDeleteDocument, docIcon, needsToolModel }: DocumentsPanelProps) {
   return (
   <div
     onDragOver={docs.handleDragOver}
@@ -41,6 +43,22 @@ export default function DocumentsPanel({ docs, project, onDeleteDocument, docIco
 
         {docs.uploadError && (
           <Box className="text-red-400 text-xs px-2 py-1">{docs.uploadError}</Box>
+        )}
+
+        {/* Documents are read by a model that calls tools. Files can still be
+            added without one, so say what's missing rather than block the drop. */}
+        {needsToolModel && (
+          <div
+            className="flex flex-col gap-1 rounded-lg px-3 py-2 text-[12px] leading-relaxed text-sl-text-muted"
+            style={{ border: '1px solid var(--sl-brand-alpha-30)' }}
+          >
+            <span className="font-medium" style={{ color: 'var(--sl-brand-primary)' }}>
+              Choose a model that can read documents
+            </span>
+            <span>
+              None of the models you have on can read files. Open the model list under the message box and turn on one tagged Documents.
+            </span>
+          </div>
         )}
 
         {/* Drop zone */}

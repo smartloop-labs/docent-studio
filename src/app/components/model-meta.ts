@@ -180,15 +180,35 @@ export function matchTitle(m: any): string {
 }
 
 // Human-readable explanation for each capability tag, shown on hover.
-// Capabilities are what a model has, not what a turn is about: every text
-// model reads documents and writes code, so there is no tag for those.
+// Capabilities are what a model has, not what a turn is about.
 export const CAPABILITY_INFO: Record<string, string> = {
-    text: 'Text — holds a conversation: answers, reads documents, writes code',
+    text: 'Text — holds a conversation: answers questions and writes',
     vision: 'Vision — understands and interprets images alongside text',
     reasoning: 'Reasoning — plans, picks tools and skills, and thinks before answering',
     skills: 'Skills — can invoke skills to extend what it can do',
-    tools: 'Tools — can use the tools your connected apps offer (like searching Linear or creating an issue) on its own: it picks a tool, reads the result, and continues until the task is done',
+    tools: 'Tools — works on its own with what you give it: searches your documents and the web, creates images, and uses your connected apps. It picks a tool, reads the result, and continues until the task is done',
 };
+
+// Whether a model calls tools. Documents, images, the web and connections all
+// reach a model as tools it calls, so this is the one thing that decides
+// whether it can work with them.
+export function callsTools(m: any): boolean {
+    return (m.capabilities || []).some((c: string) => String(c).toLowerCase() === 'tools');
+}
+
+// What a model that calls tools can work with, as tags for the model list: the
+// plain-words answer to "can this one read my files?". A model without tools
+// gets none, which is the point of showing them.
+export const TOOL_ABILITIES: { label: string; tip: string }[] = [
+    { label: 'Documents', tip: 'Documents — searches and reads the files you add to the project, and cites them' },
+    { label: 'Images', tip: 'Images — creates diagrams, charts and illustrations and shows them in the answer' },
+    { label: 'Web', tip: 'Web — searches the web and reads pages when the answer needs something current' },
+    { label: 'Connections', tip: 'Connections — uses the apps you connect, like searching Linear or creating an issue' },
+];
+
+// Outlined style shared by the ability tags: the tools color, since tools are
+// what grant them.
+export const TOOL_ABILITY_STYLE = { color: '#5eead4', border: 'rgba(94,234,212,0.35)' };
 
 // Outlined colors for each capability tag, per the app's label style guide.
 export const CAPABILITY_STYLE: Record<string, { color: string; border: string }> = {

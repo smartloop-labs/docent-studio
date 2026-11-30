@@ -32,6 +32,8 @@ export interface ModelStatusValue {
   // Whether what's enabled can hold a text conversation (false only when every
   // enabled model is vision-only); documents and skills follow this.
   textModelEnabled: boolean;
+  /** Whether an enabled model calls tools: what reading documents, creating images and using connections take. */
+  toolModelEnabled: boolean;
   fetchLocalModels: () => Promise<void>;
 
   // --- Auxiliary downloads in flight, keyed by model name ---
@@ -127,6 +129,15 @@ export function ModelStatusProvider({ children }: { children: ReactNode }) {
       return caps.length === 0 || caps.some((c) => c !== 'vision');
     });
   }, [localModels, enabledModels]);
+
+  // Whether an enabled model calls tools. The project's documents reach a
+  // model as a tool it calls (and so do images, the web and connections), so
+  // with none enabled an uploaded file can't be read. Unlike a text
+  // conversation, no model enabled is a no: the default model calls none.
+  const toolModelEnabled = useMemo(() => localModels.some((m: any) =>
+    enabledModels.has(m.name || m.id || m.model)
+    && (m.capabilities || []).some((c: string) => String(c).toLowerCase() === 'tools')
+  ), [localModels, enabledModels]);
 
   const fetchLocalModels = useCallback(async () => {
     setLocalModelsLoading(true);
@@ -426,6 +437,7 @@ export function ModelStatusProvider({ children }: { children: ReactNode }) {
     isEnabled,
     enabledCapabilities,
     textModelEnabled,
+    toolModelEnabled,
     fetchLocalModels,
     downloads,
     isDownloading,
@@ -438,7 +450,7 @@ export function ModelStatusProvider({ children }: { children: ReactNode }) {
     loadPrimaryModel,
     waitForPrimaryModel,
   }), [
-    localModels, localModelsLoading, enabledModels, isEnabled, enabledCapabilities, textModelEnabled,
+    localModels, localModelsLoading, enabledModels, isEnabled, enabledCapabilities, textModelEnabled, toolModelEnabled,
     fetchLocalModels, downloads, isDownloading, downloadErrors,
     clearDownloadError, clearDownloadErrors, handleToggleModel, handleCancelDownload,
     primaryProgress, loadPrimaryModel, waitForPrimaryModel,

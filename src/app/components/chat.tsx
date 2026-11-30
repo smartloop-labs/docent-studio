@@ -7,6 +7,7 @@ import { beginSend, useChatSession, useChatStream } from '@/app/contexts/ChatSes
 import { StreamingMarker } from '@/app/components/activity-spinner';
 
 import { Streamdown, defaultRehypePlugins, defaultRemarkPlugins } from 'streamdown';
+import ChatImage from './chat-image';
 import "streamdown/styles.css";
 import { visit, SKIP } from 'unist-util-visit';
 import { createCodePlugin } from "@streamdown/code";
@@ -155,6 +156,12 @@ interface OpenTabRequest {
   title: string;
   data?: any;
 }
+
+// An image in a reply fits the message and can be saved (see ChatImage).
+// Defined once: a new object each render would remount every image.
+const chatComponents = {
+  img: ({ src, alt }: { src?: string; alt?: string }) => <ChatImage src={src} alt={alt} />,
+};
 
 // Streamdown sanitizes markdown links through rehype-sanitize (defaultSchema, which
 // only permits http/https/mailto/... href protocols) and then rehype-harden. A local
@@ -1156,6 +1163,7 @@ export default function Chat(props: {
         disabled={!isServiceReady || !!modelDownloadProgress?.downloading}
         isLoading={isLoading}
         allowAttachments={true}
+        allowVoice={true}
         allowImages={visionEnabled}
         conversation={props.conversation}
         onFileAttached={handleFileAttached}
@@ -1417,7 +1425,11 @@ export default function Chat(props: {
                         <Box className="flex-1 min-w-0">
                           <div className="chat-paper p-3 md:p-5 text-sl-text-primary text-sm md:text-base leading-relaxed">
                             <div className="prose max-w-none chat-content">
-                              {msg.is_new && !msg.content ? (
+                              {/* Nothing to read yet, which includes a reply that is
+                                  only whitespace so far: a model writing a tool call
+                                  sends a blank line first, and rendering that as
+                                  markdown draws nothing, caret included. */}
+                              {msg.is_new && !(msg.content || '').trim() ? (
                                 <span className="inline-block w-2 h-4 rounded-sm animate-pulse" style={{ backgroundColor: 'var(--sl-text-primary)' }} />
                               ) : (
                                 <Streamdown
@@ -1426,6 +1438,7 @@ export default function Chat(props: {
                                   caret="block"
                                   controls={false}
                                   linkSafety={{ enabled: false }}
+                                  components={chatComponents}
                                   rehypePlugins={chatRehypePlugins}
                                   remarkPlugins={chatRemarkPlugins}
                                   plugins={{ code, mermaid, math, cjk }}>

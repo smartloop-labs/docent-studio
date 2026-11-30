@@ -9,8 +9,9 @@ const SHIFT = IS_MAC ? '⇧' : 'Shift';
 // Every binding the app registers, grouped the way the UI is laid out — by
 // where the control lives, so a binding is findable from what you can see on
 // screen. Handlers live in Home.tsx (tabs, conversations),
-// sidebar.tsx (search, settings), right-sidebar.tsx (panel sections) and
-// model-picker.tsx (models) — keep this list in step with them.
+// sidebar.tsx (search, settings), right-sidebar.tsx (panel sections),
+// model-picker.tsx (models) and message-input.tsx (dictation) — keep this
+// list in step with them.
 const GROUPS: { title: string; items: { keys: string; label: string }[] }[] = [
   {
     title: 'Conversations',
@@ -30,6 +31,8 @@ const GROUPS: { title: string; items: { keys: string; label: string }[] }[] = [
     title: 'Composer',
     items: [
       { keys: `${MOD}+${SHIFT}+M`, label: 'Models' },
+      { keys: `${MOD}+${SHIFT}+A`, label: 'Dictate a prompt / finish dictating' },
+      { keys: 'Esc', label: 'Cancel dictation' },
     ],
   },
   {

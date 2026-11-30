@@ -65,6 +65,9 @@ mac:
   # The app's own language is English (US), and it's the only one it declares.
   extendInfo:
     CFBundleDevelopmentRegion: en_US
+    # Voice input in the composer. Without this string macOS ends the app the
+    # moment it asks for the microphone.
+    NSMicrophoneUsageDescription: Docent Studio uses the microphone when you dictate a prompt. Your voice is transcribed on this Mac and is not sent anywhere.
     CFBundleLocalizations:
       - en
   entitlements: build/entitlements.mac.plist

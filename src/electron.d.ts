@@ -488,6 +488,8 @@ export interface ElectronAPI {
   isElectron: boolean;
   // Native clipboard (bypasses web clipboard restrictions in Electron)
   writeClipboard: (text: string) => Promise<void>;
+  /** Ask for the microphone (macOS prompts once); whether it may be used. */
+  requestMicrophone: () => Promise<boolean>;
   readClipboard: () => Promise<string>;
   openInFinder: (filePath: string, options?: { createIfMissing?: boolean }) => void;
   showItemInFolder: (filePath: string) => Promise<boolean>;

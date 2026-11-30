@@ -23,6 +23,9 @@ import '../styles/models.css';
 import {
     CAPABILITY_INFO,
     CAPABILITY_STYLE,
+    TOOL_ABILITIES,
+    TOOL_ABILITY_STYLE,
+    callsTools,
     TIER_INFO,
     compareModels,
     contextTag,
@@ -577,6 +580,11 @@ export default function ModelPicker({ model, disabled = false }: ModelPickerProp
                         const stl = CAPABILITY_STYLE[cap] || { color: 'var(--sl-text-muted)', border: 'var(--sl-border-default)' };
                         return <Tag key={cap} label={cap} color={stl.color} border={stl.border} tip={CAPABILITY_INFO[cap] || cap} />;
                     })}
+                    {/* What calling tools lets it work with, spelled out: a user
+                        with a file to ask about looks for "Documents", not "Tools". */}
+                    {callsTools(m) && TOOL_ABILITIES.map((ability) => (
+                        <Tag key={ability.label} label={ability.label} color={TOOL_ABILITY_STYLE.color} border={TOOL_ABILITY_STYLE.border} tip={ability.tip} />
+                    ))}
                     {size && <Tag label={size.label} color="var(--sl-text-faint)" border="var(--sl-border-default)" tip={size.tip} />}
                     {context && <Tag label={context.label} color="var(--sl-text-faint)" border="var(--sl-border-default)" tip={context.tip} />}
                     {tier && <Tag label={tier.label} color={tier.color} border={tier.border} tip={TIER_INFO[tier.label] || tier.label} />}

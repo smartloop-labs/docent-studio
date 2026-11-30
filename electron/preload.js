@@ -414,6 +414,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Native clipboard (bypasses web clipboard restrictions in Electron). The
   // clipboard module lives in the main process only since Electron 44.
   writeClipboard: (text) => ipcRenderer.invoke('clipboard-write-text', text),
+  // Voice input: ask for the microphone (macOS prompts once). Resolves to whether it may be used.
+  requestMicrophone: () => ipcRenderer.invoke('voice-request-microphone'),
   readClipboard: () => ipcRenderer.invoke('clipboard-read-text'),
   // System info
   platform: process.platform,
