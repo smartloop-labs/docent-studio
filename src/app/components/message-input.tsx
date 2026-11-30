@@ -3,7 +3,8 @@ import { Box, InputBase, IconButton, Tooltip } from '@mui/material';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import MicNoneOutlinedIcon from '@mui/icons-material/MicNoneOutlined';
-import StopRoundedIcon from '@mui/icons-material/StopRounded';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { useVoiceInput } from '@/app/hooks/useVoiceInput';
 import FileAttacher from './file-attacher';
 import { useThemeContext } from '@/app/contexts/ThemeContext';
@@ -94,33 +95,47 @@ export default function MessageInput({
 }: MessageInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Dictation: the words are written into the prompt as they are spoken,
-  // after whatever was already typed, to be corrected or sent.
+  // Dictation: what was said is written into the prompt on Done, after
+  // whatever is there by then, to be corrected or sent.
   const messageRef = useRef(message);
   messageRef.current = message;
-  const typedBefore = useRef('');
   const voice = useVoiceInput((text) => {
-    const before = typedBefore.current;
+    const before = messageRef.current.replace(/\s+$/, '');
     onMessageChange(before ? `${before} ${text}` : text);
-  });
-  const toggleVoice = () => {
-    if (voice.state.phase === 'idle' || voice.state.phase === 'error') {
-      typedBefore.current = messageRef.current.replace(/\s+$/, '');
-    }
-    voice.toggle();
     inputRef.current?.focus();
-  };
-  const listening = voice.state.phase === 'listening';
-  const voiceLevel = voice.state.phase === 'listening' ? voice.state.level : 0;
-  const voiceWave = voice.state.phase === 'listening' ? voice.state.wave : null;
+  });
+  const voicePhase = voice.state.phase;
+  const recording = voicePhase === 'listening' || voicePhase === 'transcribing';
+  const voiceWave = voice.state.phase === 'listening' && !voice.state.loading ? voice.state.wave : null;
   const voiceLabel =
     voice.state.phase === 'error' ? voice.state.message
       : voice.state.phase === 'idle' ? ''
         : voice.state.loading ? 'Getting the speech model…'
-          : voice.state.phase === 'listening' ? 'Listening…' : 'Finishing…';
-  const voiceTooltip = !allowVoice ? 'Voice input is not available'
-    : listening ? 'Stop listening'
-      : voice.state.phase === 'transcribing' ? 'Finishing…' : 'Speak your prompt';
+          : voice.state.phase === 'listening' ? 'Listening…' : 'Transcribing…';
+  const voiceTooltip = allowVoice ? 'Dictate your prompt' : 'Voice input is not available';
+  // One 28px outlined box, the same as Attach, the model pill and Send —
+  // stated outright rather than left to padding and glyph size.
+  const voiceButtonSx = (color: string, border: string) => ({
+    color,
+    borderRadius: '6px',
+    width: '28px',
+    height: '28px',
+    padding: 0,
+    boxSizing: 'border-box',
+    border: `1px solid ${border}`,
+    backgroundColor: 'var(--sl-white-alpha-7)',
+    '&:hover': {
+      color: 'var(--sl-brand-primary)',
+      borderColor: 'var(--sl-border-hover)',
+      backgroundColor: 'var(--sl-white-alpha-10)',
+    },
+    // Disabled, it can't be pressed but looks the same: greyed out it read
+    // as voice input being missing, when it is only waiting for a reply.
+    '&.Mui-disabled': {
+      color,
+      border: `1px solid ${border}`,
+    },
+  });
   const [isAttaching, setIsAttaching] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [droppedFile, setDroppedFile] = useState<{ file: File; id: number } | null>(null);
@@ -491,70 +506,71 @@ export default function MessageInput({
           <Box className="flex items-center gap-2 flex-shrink-0">
             {rightSlot}
 
-            {/* Voice input: click, speak, click again. The words are written
-                into the prompt as they are said, to be read over, not sent. */}
-            {/* The voice as a moving wave while it is being heard; words only
-                for what a wave can't say (the model download, an error). */}
-            {voiceWave && voice.state.phase === 'listening' && !voice.state.loading ? (
+            {/* Voice input: the microphone starts it; while it records the
+                microphone gives way to the voice as a moving wave, Cancel and
+                Done. What was said is written into the prompt on Done, to be
+                read over, not sent. Words stand in for the wave only for what
+                it can't say (the model download, transcribing, an error). */}
+            {voiceWave ? (
               <span className="flex items-center gap-[2px] h-4" role="status" aria-label="Listening">
                 {voiceWave.map((level, i) => (
                   <span
                     key={i}
                     className="w-[2px] rounded-full transition-[height] duration-100 ease-linear"
-                    style={{ height: `${Math.max(2, Math.round(level * 16))}px`, backgroundColor: 'var(--sl-status-error)' }}
+                    style={{ height: `${Math.max(2, Math.round(level * 16))}px`, backgroundColor: 'var(--sl-brand-primary)' }}
                   />
                 ))}
               </span>
-            ) : voice.state.phase !== 'idle' && (
+            ) : voicePhase !== 'idle' && (
               <span
                 className="text-[10px] leading-none whitespace-nowrap"
-                style={{ color: voice.state.phase === 'error' ? 'var(--sl-status-error)' : 'var(--sl-text-faint)' }}
+                style={{ color: voicePhase === 'error' ? 'var(--sl-status-error)' : 'var(--sl-text-faint)' }}
                 role="status"
               >
                 {voiceLabel}
               </span>
             )}
-            <Tooltip title={voiceTooltip} placement="top" arrow>
-              <span className="flex items-center">
-                <IconButton
-                  disabled={!allowVoice || disabled || isLoading || voice.state.phase === 'transcribing'}
-                  onClick={toggleVoice}
-                  aria-label={voiceTooltip}
-                  aria-pressed={listening}
-                  size="small"
-                  sx={{
-                    color: listening ? 'var(--sl-status-error)' : 'var(--sl-text-muted)',
-                    // The same 28px outlined box as Attach, the model pill and
-                    // Send — stated outright rather than left to padding and
-                    // glyph size. Bare, it read as a gap between two bordered
-                    // controls rather than as a quieter one.
-                    borderRadius: '6px',
-                    width: '28px',
-                    height: '28px',
-                    padding: 0,
-                    boxSizing: 'border-box',
-                    border: `1px solid ${listening ? 'var(--sl-status-error)' : 'var(--sl-border-default)'}`,
-                    backgroundColor: 'var(--sl-white-alpha-7)',
-                    // The ring grows with the voice, so it is plain the app is
-                    // hearing something before any text appears.
-                    boxShadow: listening ? `0 0 0 ${Math.round(voiceLevel * 4)}px var(--sl-white-alpha-10)` : 'none',
-                    transition: 'box-shadow 80ms linear',
-                    '&:hover': {
-                      color: listening ? 'var(--sl-status-error)' : 'var(--sl-brand-primary)',
-                      borderColor: listening ? 'var(--sl-status-error)' : 'var(--sl-border-hover)',
-                      backgroundColor: 'var(--sl-white-alpha-10)',
-                    },
-                    '&.Mui-disabled': {
-                      color: 'var(--sl-text-disabled)',
-                      border: '1px solid var(--sl-border-default)',
-                      opacity: 0.5,
-                    },
-                  }}
-                >
-                  {listening ? <StopRoundedIcon sx={{ fontSize: 16 }} /> : <MicNoneOutlinedIcon sx={{ fontSize: 16 }} />}
-                </IconButton>
-              </span>
-            </Tooltip>
+            {recording ? (
+              <>
+                <Tooltip title="Cancel" placement="top" arrow>
+                  <IconButton
+                    onClick={() => { voice.cancel(); inputRef.current?.focus(); }}
+                    aria-label="Cancel dictation"
+                    size="small"
+                    sx={voiceButtonSx('var(--sl-text-muted)', 'var(--sl-border-default)')}
+                  >
+                    <CloseRoundedIcon sx={{ fontSize: 16 }} />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Done" placement="top" arrow>
+                  <span className="flex items-center">
+                    <IconButton
+                      disabled={voicePhase === 'transcribing'}
+                      onClick={voice.done}
+                      aria-label="Finish dictation"
+                      size="small"
+                      sx={voiceButtonSx('var(--sl-brand-primary)', 'var(--sl-brand-alpha-30)')}
+                    >
+                      <CheckRoundedIcon sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              </>
+            ) : (
+              <Tooltip title={voiceTooltip} placement="top" arrow>
+                <span className="flex items-center">
+                  <IconButton
+                    disabled={!allowVoice || disabled || isLoading}
+                    onClick={() => void voice.start()}
+                    aria-label={voiceTooltip}
+                    size="small"
+                    sx={voiceButtonSx('var(--sl-text-muted)', 'var(--sl-border-default)')}
+                  >
+                    <MicNoneOutlinedIcon sx={{ fontSize: 16 }} />
+                  </IconButton>
+                </span>
+              </Tooltip>
+            )}
 
             {isLoading ? (
             <button

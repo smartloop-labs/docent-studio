@@ -5,14 +5,13 @@ import captureUrl from '@/app/workers/pcm-capture.worklet.js?url&no-inline';
 /**
  * Speaking into the composer.
  *
- * Click once to start and again to stop. The words appear while they are
- * spoken: Whisper (run by the local framework, see speech.service) does not
- * stream, so the sentence in progress is transcribed again as it grows and
- * its text replaced,
- * and a sentence is settled, and its audio let go of, at the pause after it.
- * `onTranscript` is handed everything said so far each time it changes. The
- * text goes into the prompt rather than being sent, because a mishear is
- * cheap to fix there and expensive after.
+ * Click the microphone to start; then Done keeps what was said and Cancel
+ * throws it away. Nothing is written while speaking: `onTranscript` is handed
+ * the whole of it once, on Done. Whisper (run by the local framework, see
+ * speech.service) is given each sentence at the pause after it, so its audio
+ * can be let go of and Done has only the last one left to wait for. The text
+ * goes into the prompt rather than being sent, because a mishear is cheap to
+ * fix there and expensive after.
  */
 
 export type VoiceState =
@@ -20,7 +19,7 @@ export type VoiceState =
   /** `loading` is set while the speech model is still being fetched (first use). */
   /** `wave` is how loud the last couple of seconds were, oldest first, 0 to 1. */
   | { phase: 'listening'; level: number; wave: number[]; loading?: boolean }
-  /** Stopped; the last words are being written. */
+  /** Done was pressed; the last words are being written. */
   | { phase: 'transcribing'; loading?: boolean }
   | { phase: 'error'; message: string };
 
@@ -30,8 +29,6 @@ const MIN_SECONDS = 0.3;
 /** Quieter than this throughout is silence (a muted or wrong microphone).
  *  Whisper does not return nothing for silence: it writes "you". */
 const SILENCE_PEAK = 0.02;
-/** How much more must be said before the sentence in progress is read again. */
-const STEP_SECONDS = 0.5;
 /** A gap this long ends a sentence. */
 const PAUSE_SECONDS = 0.7;
 /** A sentence with no pause in it is settled at this length anyway, so a pass
@@ -60,16 +57,14 @@ const peakOf = (samples: Float32Array, from = 0) => {
 
 const join = (a: string, b: string) => (a && b ? `${a} ${b}` : a || b);
 
-/** One press of the button, start to stop. */
+/** One recording, from the microphone button to Done or Cancel. */
 type Session = {
   context: AudioContext;
   stream: MediaStream;
   /** The sentence in progress: everything heard since the last one settled. */
   audio: Float32Array;
-  /** How much of `audio` the last pass read. */
-  read: number;
+  /** The sentences already transcribed. */
   settled: string;
-  interim: string;
   heard: boolean;
   busy: boolean;
   stopped: boolean;
@@ -111,12 +106,13 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
     if (s.dead) return;
     s.dead = true;
     session.current = null;
+    if (s.settled) deliver.current(s.settled);
     setState(s.heard || s.settled
       ? { phase: 'idle' }
       : { phase: 'error', message: "Didn't hear anything. Check your microphone." });
   }, []);
 
-  /** Read the sentence in progress again, if there is enough new to read. */
+  /** Transcribe the sentence in progress once it has ended. */
   const pump = useCallback(async (s: Session) => {
     if (s.busy || s.dead) return;
     const last = s.stopped;
@@ -128,7 +124,6 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
       // Nothing said yet: don't let the silence before a sentence pile up.
       if (!speech && audio.length > SAMPLE_RATE * 2) {
         s.audio = audio.slice(audio.length - SAMPLE_RATE * LEAD_SECONDS);
-        s.read = 0;
       }
       if (last) finish(s);
       return;
@@ -136,41 +131,25 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
     s.heard = true;
 
     const paused = audio.length > pause && peakOf(audio, audio.length - pause) < SILENCE_PEAK;
-    const settle = last || paused || audio.length > SAMPLE_RATE * MAX_SECONDS;
-    if (!settle && audio.length - s.read < SAMPLE_RATE * STEP_SECONDS) return;
+    if (!last && !paused && audio.length <= SAMPLE_RATE * MAX_SECONDS) return;
 
-    const settleNow = (text: string) => {
+    try {
+      s.busy = true;
+      const text = await transcribeSpeech(audio);
+      s.busy = false;
+      // Cancelled, or the composer went away, during the pass.
+      if (s.dead) return;
       s.settled = join(s.settled, text);
-      s.interim = '';
       // What arrived during the pass belongs to the next sentence. After a
       // pause a little silence is kept ahead of it; cut mid-speech, nothing
       // is, or a word would be read twice.
       const lead = paused ? SAMPLE_RATE * LEAD_SECONDS : 0;
       s.audio = s.audio.slice(Math.max(0, audio.length - lead));
-      s.read = 0;
-    };
-
-    try {
-      // Nothing was said since the last pass: its text stands.
-      if (settle && s.interim && s.read > 0 && peakOf(audio, s.read) < SILENCE_PEAK) {
-        settleNow(s.interim);
-      } else {
-        s.busy = true;
-        const text = await transcribeSpeech(audio);
-        s.busy = false;
-        if (s.dead) return;
-        if (settle) settleNow(text);
-        else {
-          s.interim = text;
-          s.read = audio.length;
-        }
-      }
-      deliver.current(join(s.settled, s.interim));
       if (last) {
         finish(s);
         return;
       }
-      // A stop, or more speech, that arrived during the pass.
+      // Done, or more speech, that arrived during the pass.
       void pump(s);
     } catch (err) {
       console.error('Voice input: transcription failed', err);
@@ -202,9 +181,7 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
         context,
         stream: media,
         audio: new Float32Array(0),
-        read: 0,
         settled: '',
-        interim: '',
         heard: false,
         busy: false,
         stopped: false,
@@ -256,19 +233,25 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
     }
   }, [pump, release, show]);
 
-  /** Start listening, or stop and write the last words. */
-  const toggle = useCallback(() => {
+  /** Stop listening and write what was said. */
+  const done = useCallback(() => {
     const s = session.current;
-    if (s) {
-      if (s.stopped) return;
-      s.stopped = true;
-      release(s);
-      show(s);
-      void pump(s);
-      return;
-    }
-    void start();
-  }, [pump, release, show, start]);
+    if (!s || s.stopped) return;
+    s.stopped = true;
+    release(s);
+    show(s);
+    void pump(s);
+  }, [pump, release, show]);
 
-  return { state, toggle };
+  /** Stop listening and keep nothing, even with Done already pressed. */
+  const cancel = useCallback(() => {
+    const s = session.current;
+    if (!s) return;
+    s.dead = true;
+    release(s);
+    session.current = null;
+    setState({ phase: 'idle' });
+  }, [release]);
+
+  return { state, start, done, cancel };
 }
