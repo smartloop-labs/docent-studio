@@ -62,6 +62,22 @@ ipcMain.handle('clipboard-write-text', async (event, text) => {
 
 ipcMain.handle('clipboard-read-text', async () => clipboard.readText());
 
+// Voice input: macOS asks the user for the microphone once, and remembers the
+// answer. Asked here because only the main process can raise that prompt; the
+// renderer's own request fails silently until it has been answered. Other
+// platforms have no such gate.
+ipcMain.handle('voice-request-microphone', async () => {
+  if (process.platform !== 'darwin') return true;
+  try {
+    const { systemPreferences } = require('electron');
+    if (systemPreferences.getMediaAccessStatus('microphone') === 'granted') return true;
+    return await systemPreferences.askForMediaAccess('microphone');
+  } catch (err) {
+    console.error('voice-request-microphone failed:', err);
+    return false;
+  }
+});
+
 // Open external URL in system browser
 ipcMain.handle('open-external', async (event, url) => {
   if (url && (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('mailto:'))) {

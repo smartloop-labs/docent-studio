@@ -3,6 +3,8 @@ import { Box, InputBase, IconButton, Tooltip } from '@mui/material';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import MicNoneOutlinedIcon from '@mui/icons-material/MicNoneOutlined';
+import StopRoundedIcon from '@mui/icons-material/StopRounded';
+import { useVoiceInput } from '@/app/hooks/useVoiceInput';
 import FileAttacher from './file-attacher';
 import { useThemeContext } from '@/app/contexts/ThemeContext';
 
@@ -91,6 +93,34 @@ export default function MessageInput({
   onCreateSkill,
 }: MessageInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Dictation: the words are written into the prompt as they are spoken,
+  // after whatever was already typed, to be corrected or sent.
+  const messageRef = useRef(message);
+  messageRef.current = message;
+  const typedBefore = useRef('');
+  const voice = useVoiceInput((text) => {
+    const before = typedBefore.current;
+    onMessageChange(before ? `${before} ${text}` : text);
+  });
+  const toggleVoice = () => {
+    if (voice.state.phase === 'idle' || voice.state.phase === 'error') {
+      typedBefore.current = messageRef.current.replace(/\s+$/, '');
+    }
+    voice.toggle();
+    inputRef.current?.focus();
+  };
+  const listening = voice.state.phase === 'listening';
+  const voiceLevel = voice.state.phase === 'listening' ? voice.state.level : 0;
+  const voiceWave = voice.state.phase === 'listening' ? voice.state.wave : null;
+  const voiceLabel =
+    voice.state.phase === 'error' ? voice.state.message
+      : voice.state.phase === 'idle' ? ''
+        : voice.state.loading ? 'Getting the speech model…'
+          : voice.state.phase === 'listening' ? 'Listening…' : 'Finishing…';
+  const voiceTooltip = !allowVoice ? 'Voice input is not available'
+    : listening ? 'Stop listening'
+      : voice.state.phase === 'transcribing' ? 'Finishing…' : 'Speak your prompt';
   const [isAttaching, setIsAttaching] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [droppedFile, setDroppedFile] = useState<{ file: File; id: number } | null>(null);
@@ -461,14 +491,39 @@ export default function MessageInput({
           <Box className="flex items-center gap-2 flex-shrink-0">
             {rightSlot}
 
-            {/* Voice input — disabled until speech-to-text is available */}
-            <Tooltip title={allowVoice ? 'Voice input' : 'Voice input coming soon'} placement="top" arrow>
+            {/* Voice input: click, speak, click again. The words are written
+                into the prompt as they are said, to be read over, not sent. */}
+            {/* The voice as a moving wave while it is being heard; words only
+                for what a wave can't say (the model download, an error). */}
+            {voiceWave && voice.state.phase === 'listening' && !voice.state.loading ? (
+              <span className="flex items-center gap-[2px] h-4" role="status" aria-label="Listening">
+                {voiceWave.map((level, i) => (
+                  <span
+                    key={i}
+                    className="w-[2px] rounded-full transition-[height] duration-100 ease-linear"
+                    style={{ height: `${Math.max(2, Math.round(level * 16))}px`, backgroundColor: 'var(--sl-status-error)' }}
+                  />
+                ))}
+              </span>
+            ) : voice.state.phase !== 'idle' && (
+              <span
+                className="text-[10px] leading-none whitespace-nowrap"
+                style={{ color: voice.state.phase === 'error' ? 'var(--sl-status-error)' : 'var(--sl-text-faint)' }}
+                role="status"
+              >
+                {voiceLabel}
+              </span>
+            )}
+            <Tooltip title={voiceTooltip} placement="top" arrow>
               <span className="flex items-center">
                 <IconButton
-                  disabled={!allowVoice || disabled || isLoading}
+                  disabled={!allowVoice || disabled || isLoading || voice.state.phase === 'transcribing'}
+                  onClick={toggleVoice}
+                  aria-label={voiceTooltip}
+                  aria-pressed={listening}
                   size="small"
                   sx={{
-                    color: 'var(--sl-text-muted)',
+                    color: listening ? 'var(--sl-status-error)' : 'var(--sl-text-muted)',
                     // The same 28px outlined box as Attach, the model pill and
                     // Send — stated outright rather than left to padding and
                     // glyph size. Bare, it read as a gap between two bordered
@@ -478,11 +533,15 @@ export default function MessageInput({
                     height: '28px',
                     padding: 0,
                     boxSizing: 'border-box',
-                    border: '1px solid var(--sl-border-default)',
+                    border: `1px solid ${listening ? 'var(--sl-status-error)' : 'var(--sl-border-default)'}`,
                     backgroundColor: 'var(--sl-white-alpha-7)',
+                    // The ring grows with the voice, so it is plain the app is
+                    // hearing something before any text appears.
+                    boxShadow: listening ? `0 0 0 ${Math.round(voiceLevel * 4)}px var(--sl-white-alpha-10)` : 'none',
+                    transition: 'box-shadow 80ms linear',
                     '&:hover': {
-                      color: 'var(--sl-brand-primary)',
-                      borderColor: 'var(--sl-border-hover)',
+                      color: listening ? 'var(--sl-status-error)' : 'var(--sl-brand-primary)',
+                      borderColor: listening ? 'var(--sl-status-error)' : 'var(--sl-border-hover)',
                       backgroundColor: 'var(--sl-white-alpha-10)',
                     },
                     '&.Mui-disabled': {
@@ -492,7 +551,7 @@ export default function MessageInput({
                     },
                   }}
                 >
-                  <MicNoneOutlinedIcon sx={{ fontSize: 16 }} />
+                  {listening ? <StopRoundedIcon sx={{ fontSize: 16 }} /> : <MicNoneOutlinedIcon sx={{ fontSize: 16 }} />}
                 </IconButton>
               </span>
             </Tooltip>

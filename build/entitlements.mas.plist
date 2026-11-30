@@ -51,11 +51,17 @@
     <true/>
 
     <!--
+      Voice input in the composer (dictating a prompt). Its usage string is
+      NSMicrophoneUsageDescription in electron-builder.yml.
+    -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+
+    <!--
       Enable ONLY if the feature actually ships in the MAS build. Each of these
       requires a matching *UsageDescription string in Info.plist or review will
       reject. Left disabled by default to keep the review surface minimal.
 
-      <key>com.apple.security.device.audio-input</key><true/>
       <key>com.apple.security.device.camera</key><true/>
       <key>com.apple.security.personal-information.addressbook</key><true/>
       <key>com.apple.security.personal-information.calendars</key><true/>

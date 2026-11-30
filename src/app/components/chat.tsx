@@ -1163,6 +1163,7 @@ export default function Chat(props: {
         disabled={!isServiceReady || !!modelDownloadProgress?.downloading}
         isLoading={isLoading}
         allowAttachments={true}
+        allowVoice={true}
         allowImages={visionEnabled}
         conversation={props.conversation}
         onFileAttached={handleFileAttached}
