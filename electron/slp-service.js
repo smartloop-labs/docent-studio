@@ -1,11 +1,10 @@
 const path = require('path');
 const fs = require('fs');
+const net = require('net');
 const os = require('os');
 const { spawn, execFile } = require('child_process');
 const { getInstallDir, getInstalledBinaryPath, isNonEmptyFile } = require('./slp-setup');
 const { isSandboxed } = require('./build-mode');
-
-const DEFAULT_SLP_PORT = 38540;
 
 // Every /health call is bounded. A refused connection answers instantly, but a
 // socket that accepts and then says nothing — a half-dead service, or an
@@ -18,7 +17,13 @@ const STOP_GRACE_MS = 4000;
 
 let serviceHealthy = false;
 let serviceProcess = null;
-let logStream = null;
+// The port this session's SLP was started on; null while none is running.
+let currentPort = null;
+// The start in flight, so concurrent callers share one instead of each killing
+// the other's freshly spawned server.
+let startInFlight = null;
+// Called with { port, baseUrl } each time a start comes up healthy.
+const startedListeners = [];
 let startedByApp = false;
 let libraryCwd = null;
 
@@ -53,9 +58,191 @@ function getLogPath() {
   return path.join(getSlpDir(), 'server.log');
 }
 
+/** Append a start/exit/stop line to server.log; never throws. */
+function appendLogMarker(line) {
+  try {
+    fs.appendFileSync(getLogPath(), line);
+  } catch { /* logging must not break start/stop */ }
+}
+
+function getPortFilePath() {
+  return path.join(getSlpDir(), 'server.port');
+}
+
+function getPidFilePath() {
+  return path.join(getSlpDir(), 'server.pid');
+}
+
+/** Record the running server's port and pid so other tools (and the next launch) can find it. */
+function writeRunFiles(pid, port) {
+  try {
+    fs.writeFileSync(getPortFilePath(), `${port}\n`);
+    fs.writeFileSync(getPidFilePath(), `${pid}\n`);
+  } catch (err) {
+    console.warn('[SLP] Could not write server.port / server.pid:', err.message);
+  }
+}
+
+function readPidFile() {
+  try {
+    const pid = parseInt(fs.readFileSync(getPidFilePath(), 'utf-8').trim(), 10);
+    return pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
+function removeRunFiles() {
+  for (const file of [getPidFilePath(), getPortFilePath()]) {
+    try { fs.rmSync(file, { force: true }); } catch { /* already gone */ }
+  }
+}
+
+/** A free loopback port from the OS, or SLP_PORT when set (for debugging). */
+function chooseServicePort() {
+  const fixed = parseInt(process.env.SLP_PORT || '', 10);
+  if (fixed > 0) return Promise.resolve(fixed);
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.unref();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM: it exists but belongs to someone else.
+    return err.code === 'EPERM';
+  }
+}
+
+/**
+ * Pids of every SLP server process on the machine — the agent and the
+ * per-project workers it forks — or null when the process list can't be read
+ * (the sandboxed MAS build may not run ps).
+ */
+function listSlpServerPids() {
+  // The App Sandbox refuses to exec ps / tasklist (spawn EPERM), so the MAS
+  // build goes straight to the recorded-pid fallback in stopStrayServices().
+  if (isSandboxed()) return Promise.resolve(null);
+  // Node throws some spawn errors (EPERM among them) synchronously instead of
+  // handing them to the callback. Without this guard the throw rejects
+  // startService() and the splash closes before SLP is ever launched.
+  return new Promise((resolve) => {
+    try {
+      listSlpServerPidsInto(resolve);
+    } catch (err) {
+      console.warn('[SLP] Could not list processes:', err.message);
+      resolve(null);
+    }
+  });
+}
+
+function listSlpServerPidsInto(resolve) {
+  if (process.platform === 'win32') {
+    execFile('tasklist', ['/FI', 'IMAGENAME eq slp.exe', '/FO', 'CSV', '/NH'], { windowsHide: true }, (err, out) => {
+      if (err) return resolve(null);
+      const pids = [];
+      for (const line of out.split(/\r?\n/)) {
+        const cols = line.split('","').map((c) => c.replace(/"/g, ''));
+        if (cols.length > 1 && cols[0].toLowerCase() === 'slp.exe') pids.push(parseInt(cols[1], 10));
+      }
+      resolve(pids.filter((pid) => pid > 0));
+    });
+    return;
+  }
+  // Match on the executable itself (comm), not anywhere in the command line:
+  // a shell or editor whose arguments merely mention an SLP path must not be
+  // touched. comm is the full path on macOS and the bare name on Linux.
+  execFile('ps', ['-axo', 'pid=,comm='], (err, comms) => {
+    if (err) return resolve(null);
+    const slpPids = new Set();
+    for (const line of comms.split('\n')) {
+      const m = line.trim().match(/^(\d+)\s+(.*)$/);
+      if (m && path.basename(m[2]) === 'slp') slpPids.add(parseInt(m[1], 10));
+    }
+    if (!slpPids.size) return resolve([]);
+    // Of those, only servers: the agent and its project workers, not a CLI
+    // call such as `slp agent stop` or a version check.
+    try {
+      listServerArgs(slpPids, resolve);
+    } catch (err2) {
+      console.warn('[SLP] Could not list processes:', err2.message);
+      resolve(null);
+    }
+  });
+}
+
+function listServerArgs(slpPids, resolve) {
+  execFile('ps', ['-axo', 'pid=,args='], (err2, args) => {
+    if (err2) return resolve(null);
+    const pids = [];
+    for (const line of args.split('\n')) {
+      const m = line.trim().match(/^(\d+)\s+(.*)$/);
+      if (!m) continue;
+      const pid = parseInt(m[1], 10);
+      if (slpPids.has(pid) && pid !== process.pid && / (agent start|-m smartloop\.api\.)/.test(m[2])) pids.push(pid);
+    }
+    resolve(pids);
+  });
+}
+
+/** SIGTERM the pids, then SIGKILL whatever outlives the grace period. */
+async function killPids(pids) {
+  for (const pid of pids) {
+    try { process.kill(pid, 'SIGTERM'); } catch { /* gone, or not ours to signal */ }
+  }
+  const deadline = Date.now() + STOP_GRACE_MS;
+  while (Date.now() < deadline && pids.some(isAlive)) {
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  for (const pid of pids.filter(isAlive)) {
+    console.warn(`[SLP] pid ${pid} ignored SIGTERM — killing it`);
+    try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
+  }
+}
+
+/**
+ * Stop every SLP server already running before this session starts its own.
+ *
+ * An SLP outlives the app that spawned it whenever that app dies without
+ * stopping it (a crash, a force-quit, an update relaunch). Adopting such an
+ * orphan was the bug: it carried a dead stdout pipe, so its first print —
+ * download progress in /v1/init — failed with EPIPE and every model download
+ * answered 500 "failed printing to stdout: Broken pipe". It could also be a
+ * framework version this app no longer ships. Nothing is adopted now: each
+ * session stops whatever is there and starts its own on a fresh port.
+ *
+ * Returns false when nothing could be enumerated or signalled.
+ */
+async function stopStrayServices() {
+  const listed = await listSlpServerPids();
+  const recorded = readPidFile();
+  let pids;
+  if (listed) {
+    pids = listed;
+  } else {
+    // No process list: fall back to the pid we recorded last time.
+    pids = recorded && isAlive(recorded) ? [recorded] : [];
+  }
+  if (pids.length) {
+    console.log('[SLP] Stopping existing SLP process(es):', pids.join(', '));
+    await killPids(pids);
+  }
+  removeRunFiles();
+  return listed !== null || pids.length > 0;
+}
+
 function readLocalServicePort() {
   try {
-    const portFile = path.join(getSlpDir(), 'server.port');
+    const portFile = getPortFilePath();
     const portStr = fs.readFileSync(portFile, 'utf-8').trim();
     const port = parseInt(portStr, 10);
     if (!isNaN(port) && port > 0) {
@@ -68,21 +255,12 @@ function readLocalServicePort() {
   return null;
 }
 
-// Returns the port the service should use: env var override > port file > default 38540
-function getTargetPort() {
-  if (process.env.SLP_PORT) {
-    const p = parseInt(process.env.SLP_PORT, 10);
-    if (!isNaN(p) && p > 0) return p;
-  }
-  return readLocalServicePort() || DEFAULT_SLP_PORT;
-}
-
 // Base URL for the local SLP API, or null until the service is confirmed
-// healthy. Callers treat null as "not ready" and skip the request. The port
-// never changes locally, so it's the constant DEFAULT_SLP_PORT once healthy.
+// healthy. Callers treat null as "not ready" and skip the request. The port is
+// chosen fresh on every start, so read it here each time rather than caching.
 function getLocalBaseUrl() {
-  if (!serviceHealthy) return null;
-  return `http://localhost:${DEFAULT_SLP_PORT}`;
+  if (!serviceHealthy || !currentPort) return null;
+  return `http://localhost:${currentPort}`;
 }
 
 // Whether the local service has been confirmed healthy via a passing /health.
@@ -90,8 +268,9 @@ function isServiceReady() {
   return serviceHealthy;
 }
 
+/** The port this session's SLP runs on, or null when none is running. */
 function getPort() {
-  return DEFAULT_SLP_PORT;
+  return currentPort;
 }
 
 function getCwd() {
@@ -109,8 +288,9 @@ function fetchHealth(port) {
  * @returns {Promise<boolean>}
  */
 async function checkHealth() {
+  if (!currentPort) return false;
   try {
-    const res = await fetchHealth(DEFAULT_SLP_PORT);
+    const res = await fetchHealth(currentPort);
     if (res.ok) {
       serviceHealthy = true;
       try {
@@ -126,10 +306,19 @@ async function checkHealth() {
 }
 
 /**
- * Start the SLP server as a fully detached background process.
+ * Start this session's SLP server on a fresh port. Any SLP already running —
+ * an orphan from a session that died, or another install's — is stopped first
+ * (see stopStrayServices); a server this session already started is reused.
  * @returns {Promise<boolean>}
  */
-async function startService() {
+function startService() {
+  if (!startInFlight) {
+    startInFlight = startServiceOnce().finally(() => { startInFlight = null; });
+  }
+  return startInFlight;
+}
+
+async function startServiceOnce() {
   const slpBinary = getSlpBinaryPath();
 
   if (!isNonEmptyFile(slpBinary)) {
@@ -142,55 +331,60 @@ async function startService() {
 
   ensureSlpDir();
 
-  const targetPort = DEFAULT_SLP_PORT;
-
-  // Check if already running on the target port
-  try {
-    const res = await fetchHealth(targetPort);
-    if (res.ok) {
-      console.log('[SLP] Service already running on port', targetPort);
-      serviceHealthy = true;
-      startedByApp = true;
-      try {
-        const health = await res.json();
-        if (health?.cwd) libraryCwd = health.cwd;
-      } catch { /* no cwd in health */ }
-      return true;
-    }
-  } catch {
-    // Not running yet
+  // Ours and still serving (e.g. a chat retry after a dropped connection):
+  // nothing to restart.
+  const ours = serviceProcess;
+  if (ours && ours.exitCode === null && ours.signalCode === null && await checkHealth()) {
+    startedByApp = true;
+    return true;
   }
+
+  await stopStrayServices();
+  serviceProcess = null;
+  serviceHealthy = false;
+
+  let targetPort;
+  try {
+    targetPort = await chooseServicePort();
+  } catch (err) {
+    console.error('[SLP] Could not find a free port:', err.message);
+    return false;
+  }
+  currentPort = targetPort;
 
   console.log('[SLP] Starting agent from:', slpBinary, 'on port', targetPort);
 
-  // Open log file for stdout/stderr — append mode so logs persist across restarts
+  // SLP writes stdout/stderr straight into the log file, not through a pipe we
+  // read: SLP can outlive this process, and a pipe with no reader turns its
+  // next print into EPIPE (see stopStrayServices). A file stays writable
+  // whether or not Electron is still running.
   const logFile = getLogPath();
-  if (logStream) {
-    logStream.end();
-  }
-  logStream = fs.createWriteStream(logFile, { flags: 'a' });
-  logStream.write(`\n--- Service starting at ${new Date().toISOString()} ---\n`);
+  appendLogMarker(`\n--- Service starting at ${new Date().toISOString()} ---\n`);
   console.log('[SLP] Server logs writing to:', logFile);
 
-  // Start as a child process — use pipe and manually redirect output to log file
-  const proc = spawn(slpBinary, ['agent', 'start', '--port', String(targetPort)], {
-    env: slpEnv(),
-    cwd: getSlpDir(),
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
-  });
+  let logFd;
+  try {
+    logFd = fs.openSync(logFile, 'a');
+  } catch (err) {
+    console.error('[SLP] Cannot open log file:', err.message);
+    return false;
+  }
 
-  // Capture this process's stream so late stdout/stderr chunks (which can arrive
-  // after the exit handler has ended/nulled the module-level `logStream`) write to
-  // the right stream, and skip the write once it's no longer writable.
-  const procLogStream = logStream;
-  const writeLog = (data) => {
-    if (procLogStream && procLogStream.writable) procLogStream.write(data);
-  };
-  proc.stdout.on('data', writeLog);
-  proc.stderr.on('data', writeLog);
+  let proc;
+  try {
+    proc = spawn(slpBinary, ['agent', 'start', '--port', String(targetPort)], {
+      env: slpEnv(),
+      cwd: getSlpDir(),
+      stdio: ['ignore', logFd, logFd],
+      windowsHide: true,
+    });
+  } finally {
+    // The child has its own copy of the descriptor once spawned.
+    fs.closeSync(logFd);
+  }
 
   serviceProcess = proc;
+  if (proc.pid) writeRunFiles(proc.pid, targetPort);
   let procExited = false;
 
   proc.on('error', (err) => {
@@ -200,15 +394,15 @@ async function startService() {
 
   proc.on('exit', (code) => {
     procExited = true;
-    if (serviceProcess === proc) serviceProcess = null;
+    if (serviceProcess === proc) {
+      serviceProcess = null;
+      serviceHealthy = false;
+      if (readPidFile() === proc.pid) removeRunFiles();
+    }
     if (code !== 0) {
       console.error(`[SLP] Process exited with code ${code}`);
     }
-    if (logStream) {
-      logStream.write(`--- Service exited with code ${code} at ${new Date().toISOString()} ---\n`);
-      logStream.end();
-      logStream = null;
-    }
+    appendLogMarker(`--- Service exited with code ${code} at ${new Date().toISOString()} ---\n`);
   });
 
   // Poll health endpoint until server is ready (up to 120s)
@@ -240,6 +434,10 @@ async function startService() {
           } catch { /* no cwd in health */ }
           console.log('[SLP] Service started on port', targetPort);
           resolve(true);
+          const info = { port: targetPort, baseUrl: getLocalBaseUrl() };
+          for (const listener of startedListeners) {
+            try { listener(info); } catch (err) { console.warn('[SLP] start listener failed:', err.message); }
+          }
           return;
         }
       } catch {
@@ -330,28 +528,32 @@ async function stopService() {
       console.warn('[SLP] Error stopping the service process:', error.message);
     }
 
-    // Our child is gone but something is still serving — a grandchild that
-    // outlived it, or a service that was already there. The CLI is the only
-    // thing that can reach it.
+    // Our child is gone but something is still serving — a worker that
+    // outlived it. Stop it by pid; the CLI is the fallback when the process
+    // list can't be read.
     if (await checkHealth()) {
-      console.warn('[SLP] Port still answering after the process exited — falling back to the CLI');
-      await stopViaCli();
+      console.warn('[SLP] Port still answering after the process exited — stopping what is left');
+      if (!(await stopStrayServices())) await stopViaCli();
     }
-  } else {
-    // Nothing of ours to signal: whatever holds the port was started elsewhere
-    // (or orphaned by an earlier session).
+  } else if (!(await stopStrayServices())) {
+    // Nothing of ours to signal and no process list to find it by.
     await stopViaCli();
   }
 
-  // Close log stream
-  if (logStream) {
-    logStream.write(`--- Service stopped at ${new Date().toISOString()} ---\n`);
-    logStream.end();
-    logStream = null;
-  }
+  appendLogMarker(`--- Service stopped at ${new Date().toISOString()} ---\n`);
 
+  removeRunFiles();
   serviceHealthy = false;
   startedByApp = false;
+  currentPort = null;
+}
+
+/**
+ * Register a callback for every successful start. The port is new each time,
+ * so anything holding the base URL (the renderer) needs to hear about restarts.
+ */
+function onServiceStarted(listener) {
+  startedListeners.push(listener);
 }
 
 /**
@@ -436,6 +638,7 @@ module.exports = {
   checkHealth,
   getJson,
   startService,
+  onServiceStarted,
   stopService,
   isOwnedByApp,
   loadModel,
