@@ -1,4 +1,5 @@
 import { getLocalApiEndpoint } from '@/app/constants';
+import { storageService } from '@/app/services/storage.service';
 
 /**
  * Speech to text, done by the local framework (`/v1/audio/*`): Whisper runs
@@ -14,6 +15,21 @@ export type SpeechStatus = {
   /** The speech model is on disk: the first sentence needs no download. */
   modelReady: boolean;
 };
+
+/** The speech model voice input uses, chosen in Settings. */
+export const SPEECH_MODEL_SETTING = 'voice_input_model';
+export const DEFAULT_SPEECH_MODEL = 'base';
+
+export async function getSpeechModel(): Promise<string> {
+  const saved = await storageService.getSetting(SPEECH_MODEL_SETTING);
+  return typeof saved === 'string' && saved ? saved : DEFAULT_SPEECH_MODEL;
+}
+
+export async function setSpeechModel(id: string): Promise<void> {
+  await storageService.setSetting(SPEECH_MODEL_SETTING, id);
+}
+
+const query = (model: string) => `?model=${encodeURIComponent(model)}`;
 
 /** A failure whose message is already fit to show. */
 export class SpeechError extends Error {}
@@ -33,16 +49,16 @@ const failure = async (response: Response) => {
   return new SpeechError(detail || 'Voice input failed. Try again.');
 };
 
-export async function speechStatus(): Promise<SpeechStatus> {
-  const response = await fetch(`${await endpoint()}/v1/audio/status`);
+export async function speechStatus(model: string): Promise<SpeechStatus> {
+  const response = await fetch(`${await endpoint()}/v1/audio/status${query(model)}`);
   if (!response.ok) throw await failure(response);
   const body = await response.json();
   return { available: !!body.available, modelReady: !!body.model_ready };
 }
 
 /** Fetch the speech model if it isn't on disk yet, and load it. */
-export async function prepareSpeech(): Promise<void> {
-  const response = await fetch(`${await endpoint()}/v1/audio/prepare`, { method: 'POST' });
+export async function prepareSpeech(model: string): Promise<void> {
+  const response = await fetch(`${await endpoint()}/v1/audio/prepare${query(model)}`, { method: 'POST' });
   if (!response.ok) throw await failure(response);
 }
 
@@ -72,9 +88,10 @@ function wav(samples: Float32Array): Blob {
 }
 
 /** What `samples` (mono, 16 kHz) say. */
-export async function transcribeSpeech(samples: Float32Array): Promise<string> {
+export async function transcribeSpeech(samples: Float32Array, model: string): Promise<string> {
   const form = new FormData();
   form.append('file', wav(samples), 'speech.wav');
+  form.append('model', model);
   const response = await fetch(`${await endpoint()}/v1/audio/transcriptions`, { method: 'POST', body: form });
   if (!response.ok) throw await failure(response);
   return String((await response.json()).text ?? '').trim();

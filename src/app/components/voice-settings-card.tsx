@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, MenuItem, Select } from '@mui/material';
+import SpeechModelPicker from '@/app/components/speech-model-picker';
 import { settingsAction } from '@/app/components/settings-action';
 import MicNoneIcon from '@mui/icons-material/MicNone';
 import MicNoneOutlinedIcon from '@mui/icons-material/MicNoneOutlined';
@@ -260,6 +261,10 @@ export default function VoiceSettingsCard({ onSaved }: { onSaved?: (ok: boolean)
             )}
           </Box>
         </Box>
+      </Box>
+
+      <Box className="mt-3 p-4" sx={{ bgcolor: 'var(--sl-white-alpha-5)', borderRadius: '12px', border: '1px solid var(--sl-border-subtle)' }}>
+        <SpeechModelPicker onSaved={onSaved} />
       </Box>
     </Box>
   );

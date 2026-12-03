@@ -24,6 +24,30 @@ export interface ModelDownloadState {
 // `cancelled` marks the one terminal event that is not a completion and not a
 // failure: the user stopped the download. It arrives without `error` on purpose,
 // so nothing that keys off that renders a fault for a button the user pressed.
+/** A speech (Whisper) model the framework offers for voice input. */
+export interface SpeechModel {
+  id: string;
+  label: string;
+  /** Download size. */
+  bytes: number;
+  downloaded: boolean;
+  /** Shipped with the app; can't be removed. */
+  bundled: boolean;
+  downloading: boolean;
+  default: boolean;
+  /** Set while downloading, when the main process has heard progress. */
+  percent?: number;
+}
+
+export interface SpeechModelProgress {
+  id: string;
+  status: 'downloading' | 'completed' | 'cancelled' | 'error';
+  percent?: number;
+  downloaded?: number;
+  total?: number;
+  error?: string;
+}
+
 export interface ModelDownloadProgress extends Omit<ModelDownloadState, 'kind'> {
   kind?: 'primary' | 'aux';
   error?: string;
@@ -491,6 +515,15 @@ export interface ElectronAPI {
   writeClipboard: (text: string) => Promise<void>;
   /** Ask for the microphone (macOS prompts once); whether it may be used. */
   requestMicrophone: () => Promise<boolean>;
+  /** Speech (Whisper) models for voice input. */
+  speechModels: {
+    list: () => Promise<{ success: boolean; models?: SpeechModel[]; error?: string }>;
+    /** Resolves when the download ends; progress arrives through `onProgress`. */
+    download: (id: string) => Promise<{ success: boolean; cancelled?: boolean; error?: string }>;
+    cancel: (id: string) => Promise<{ success: boolean; error?: string }>;
+    remove: (id: string) => Promise<{ success: boolean; data?: SpeechModel; error?: string }>;
+    onProgress: (callback: (data: SpeechModelProgress) => void) => () => void;
+  };
   readClipboard: () => Promise<string>;
   openInFinder: (filePath: string, options?: { createIfMissing?: boolean }) => void;
   showItemInFolder: (filePath: string) => Promise<boolean>;
