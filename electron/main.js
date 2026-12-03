@@ -2112,6 +2112,16 @@ function verifyRequirementsOnSplash() {
     .catch(() => { });
 }
 
+// SLP gets a fresh port on every start, so a restart (tray, settings, version
+// switch, workspace repair, a chat retry) moves it. Tell the renderer each time
+// so its cached base URL follows; the first start is also announced by
+// revealMainWindow.
+slpService.onServiceStarted(({ port, baseUrl }) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('slp-service-ready', { port, baseUrl });
+  }
+});
+
 /**
  * Close the splash and bring up the main window, starting the pollers that
  * need a live renderer. Every startup path ends here, so the ordering (splash
@@ -4583,13 +4593,15 @@ if (!gotTheLock) {
     refreshTray();
 
     // ── Startup flow ──────────────────────────────────────────────
-    // 1. Health check FIRST. If the service is already running, adopt it
-    //    as-is and go straight to the main window — never touch the
-    //    download/version-check path while a live service is serving.
-    // 2. Service NOT running → version check. If a fresh install or an
-    //    upgrade is needed, fetch SLP; otherwise reuse the installed
-    //    binary. Then start the service, which is owned by (tied to) this
-    //    main process and stopped when the app quits.
+    // 1. Health check of this session's service. Nothing left by an earlier
+    //    session is adopted any more: checkHealth() only looks at the port
+    //    this process started SLP on, so at launch it is false and the flow
+    //    goes to step 2.
+    // 2. Version check. If a fresh install or an upgrade is needed, fetch
+    //    SLP; otherwise reuse the installed binary. Then start the service:
+    //    startService() stops every SLP already running (orphans included),
+    //    starts ours on a fresh port, records it in server.port / server.pid,
+    //    and it is stopped when the app quits.
     // ──────────────────────────────────────────────────────────────
     const serviceReady = await slpService.checkHealth();
 
