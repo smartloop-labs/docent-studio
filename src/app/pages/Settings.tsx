@@ -23,6 +23,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import DeleteAccountDialog from '@/app/components/delete-account-dialog';
 import { LogoMark } from '@/app/components/logo';
 import PlanUsageCard from '@/app/components/plan-usage-card';
+import VoiceSettingsCard from '@/app/components/voice-settings-card';
 
 import type { StorageCleanupRequest, StorageUsage } from '@/electron';
 
@@ -1007,6 +1008,14 @@ export default function SettingsPage() {
                             </button>
                         </p>
                     </Box>
+
+                    {/* Voice input — which microphone dictation listens to */}
+                    <VoiceSettingsCard
+                        onSaved={(ok) => {
+                            setSaveMessage(ok ? 'Settings saved' : 'Failed to save');
+                            setTimeout(() => setSaveMessage(''), 2000);
+                        }}
+                    />
 
                     {/* Analytics */}
                     <Box className="mb-6 md:mb-8 p-4 md:p-6 rounded-xl" sx={{ bgcolor: 'var(--sl-bg-surface-1)', border: '1px solid var(--sl-border-default)' }}>

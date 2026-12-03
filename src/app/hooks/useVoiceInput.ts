@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { prepareSpeech, speechStatus, transcribeSpeech, SpeechError, SPEECH_SAMPLE_RATE } from '@/app/services/speech.service';
+import { getSavedMicrophone, openMicrophone } from '@/app/services/microphone';
 import captureUrl from '@/app/workers/pcm-capture.worklet.js?url&no-inline';
 
 /**
@@ -170,13 +171,10 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
     let media: MediaStream | null = null;
     let context: AudioContext | null = null;
     try {
-      // macOS asks once, in the main process; a refusal is reported there.
-      const allowed = await (window as any).electronAPI?.requestMicrophone?.();
-      if (allowed === false) throw Object.assign(new Error('denied'), { name: 'NotAllowedError' });
-
-      media = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-      });
+      // The one chosen in Settings, read each time so a change applies at once.
+      const opened = await openMicrophone(await getSavedMicrophone());
+      if (opened.fellBack) console.warn('Voice input: chosen microphone is missing; using the system default');
+      media = opened.stream;
       // The context resamples the microphone to what Whisper takes.
       context = new AudioContext({ sampleRate: SAMPLE_RATE });
       await context.audioWorklet.addModule(captureUrl);
