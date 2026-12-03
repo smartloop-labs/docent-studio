@@ -174,6 +174,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   getSlpConfig: () => ipcRenderer.invoke('get-slp-config'),
   getSystemInfo: () => ipcRenderer.invoke('get-system-info'),
+  getMachineResources: () => ipcRenderer.invoke('get-machine-resources'),
   // Web search monthly allowance (proxied through SLP)
   getWebSearchStatus: () => ipcRenderer.invoke('websearch-status'),
   // Cloud model monthly allowance (proxied through SLP)

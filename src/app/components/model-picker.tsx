@@ -38,14 +38,11 @@ import {
     matchTitle,
     memoryPressure,
     modelLabel,
+    MODELS_HOTKEY,
     sizeTier,
     tierTag,
 } from './model-meta';
 
-const IS_MAC = (window as any).electronAPI?.platform === 'darwin';
-// Cmd/Ctrl+Shift+M — inherited from the rail's old Models section, so the
-// muscle memory that used to open the sidebar panel now opens this dialog.
-const MODELS_HOTKEY = IS_MAC ? '\u2318\u21e7M' : 'Ctrl+Shift+M';
 
 interface ModelPickerProps {
     // The primary orchestrator model — the one that reads the request and routes

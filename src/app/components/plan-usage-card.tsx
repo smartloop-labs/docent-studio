@@ -58,10 +58,20 @@ export default function PlanUsageCard({ isSignedIn, isPaid }: { isSignedIn: bool
 
     const body = () => {
         if (!isSignedIn) {
-            return <p className="text-xs text-sl-text-disabled">Log in to see your monthly credits for cloud models and web search.</p>;
+            return (
+                <div>
+                    <h3 className="text-sm font-medium mb-1 text-sl-text-primary">Not logged in</h3>
+                    <p className="text-xs text-sl-text-disabled">Log in to see your monthly credits for cloud models and web search.</p>
+                </div>
+            );
         }
         if (state.status === 'error') {
-            return <p className="text-xs text-sl-text-disabled">Usage isn't available right now.</p>;
+            return (
+                <div>
+                    <h3 className="text-sm font-medium mb-1 text-sl-text-primary">Usage unavailable</h3>
+                    <p className="text-xs text-sl-text-disabled">Usage isn't available right now. It refreshes after your next message.</p>
+                </div>
+            );
         }
         if (!quota) {
             // Same footprint as the meter, so nothing shifts when it fills in.
@@ -93,9 +103,6 @@ export default function PlanUsageCard({ isSignedIn, isPaid }: { isSignedIn: bool
                     <div className="h-2 w-full rounded-full overflow-hidden bg-sl-bg-surface-3">
                         <div className="h-full w-full rounded-full bg-sl-brand opacity-30" />
                     </div>
-                    <p className="text-xs text-sl-text-disabled">
-                        Unlimited credits for cloud models and web searches. Local models run on this computer and are always free.
-                    </p>
                 </>
             );
         }
@@ -116,13 +123,6 @@ export default function PlanUsageCard({ isSignedIn, isPaid }: { isSignedIn: bool
                 <div className="h-2 w-full rounded-full overflow-hidden bg-sl-bg-surface-3">
                     <div className={`h-full rounded-full transition-all ${barClass}`} style={{ width: `${Math.max(pct, pct > 0 ? 1 : 0)}%` }} />
                 </div>
-                <p className="text-xs text-sl-text-disabled">
-                    {exhausted
-                        ? "You've used this month's credits. Cloud models pause and answers stop reaching the web until it resets. Local models keep working."
-                        : isFree
-                            ? 'Credits cover web searches, one per search. Local models run on this computer and are always free.'
-                            : 'Credits cover cloud models and web searches. Local models run on this computer and are always free.'}
-                </p>
                 {isFree && canUpgrade && (
                     <div className="flex items-center justify-between gap-3 pt-3 mt-1 border-t border-sl-border-subtle">
                         <span className="text-xs text-sl-text-muted">Pro unlocks cloud models and raises your monthly credits.</span>
@@ -140,6 +140,18 @@ export default function PlanUsageCard({ isSignedIn, isPaid }: { isSignedIn: bool
         );
     };
 
+    // Explanation sits under the box as a faint footnote, the way the Analytics
+    // card does, so the box itself holds only the meter.
+    const note = !quota
+        ? null
+        : unmetered
+            ? 'Unlimited credits for cloud models and web searches. Local models run on this computer and are always free.'
+            : exhausted
+                ? "You've used this month's credits. Cloud models pause and answers stop reaching the web until it resets. Local models keep working."
+                : isFree
+                    ? 'Credits cover web searches, one per search. Local models run on this computer and are always free.'
+                    : 'Credits cover cloud models and web searches. Local models run on this computer and are always free.';
+
     return (
         <div className="mb-6 md:mb-8 p-4 md:p-6 rounded-xl bg-sl-bg-surface-1 border border-sl-border">
             <div className="flex items-center gap-2 mb-4 md:mb-6">
@@ -156,11 +168,12 @@ export default function PlanUsageCard({ isSignedIn, isPaid }: { isSignedIn: bool
             </div>
 
             <div
-                className={`flex flex-col gap-3 p-4 rounded-xl border border-sl-border-subtle ${isSignedIn ? '' : 'opacity-50'}`}
+                className="flex flex-col gap-3 p-4 rounded-xl border border-sl-border-subtle"
                 style={{ backgroundColor: 'var(--sl-white-alpha-5)' }}
             >
                 {body()}
             </div>
+            {note && <p className="text-xs mt-3 px-1 leading-relaxed text-sl-text-faint">{note}</p>}
         </div>
     );
 }
