@@ -4623,7 +4623,19 @@ if (!gotTheLock) {
     //    starts ours on a fresh port, records it in server.port / server.pid,
     //    and it is stopped when the app quits.
     // ──────────────────────────────────────────────────────────────
-    const serviceReady = await slpService.checkHealth();
+    // Dev with SLP_ATTACH=1: the server is the one running in a terminal.
+    // Nothing is installed, started or stopped, so with none to attach to the
+    // app says so and quits rather than falling back to the staged framework.
+    const attached = slpService.isAttachMode();
+    if (attached && !(await slpService.startService())) {
+      dialog.showErrorBox(
+        'No SLP server to attach to',
+        'SLP_ATTACH=1 uses the server running in a terminal, and none answers at the port in ~/.smartloop/server.port.\n\nStart one with `make run-debug` in the smartloop repo, then launch the app again.',
+      );
+      app.quit();
+      return;
+    }
+    const serviceReady = attached || await slpService.checkHealth();
 
     // A live service is only worth adopting if the framework is actually on
     // disk. The two can disagree: a leftover process keeps answering the health
@@ -4635,7 +4647,7 @@ if (!gotTheLock) {
     // verifyFramework() and not !needsInstall(): needsInstall() is also true for
     // a framework that is present and serving but a version behind, and a
     // pending upgrade is no reason to kill a healthy service at startup.
-    const frameworkPresent = verifyFramework();
+    const frameworkPresent = attached || verifyFramework();
 
     if (serviceReady && frameworkPresent) {
       // Service is already running (local or external) — go straight to main

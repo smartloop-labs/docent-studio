@@ -27,6 +27,33 @@ const startedListeners = [];
 let startedByApp = false;
 let libraryCwd = null;
 
+// Dev only: use the SLP server already running from a terminal (`make
+// run-debug` in the smartloop repo) instead of starting the staged one. It is
+// found through the server.port it writes, and never stopped or replaced from
+// here; packaged builds always start their own.
+const ATTACH = process.env.NODE_ENV === 'development' && process.env.SLP_ATTACH === '1';
+
+function isAttachMode() {
+  return ATTACH;
+}
+
+/** Point this session at the terminal's server; whether it answers. */
+async function attachToRunning() {
+  currentPort = readLocalServicePort();
+  if (!currentPort || !(await checkHealth())) {
+    console.error('[SLP] SLP_ATTACH=1 but no server answers at ~/.smartloop/server.port — start one with `make run-debug`');
+    serviceHealthy = false;
+    currentPort = null;
+    return false;
+  }
+  console.log('[SLP] Attached to the running server on port', currentPort);
+  const info = { port: currentPort, baseUrl: getLocalBaseUrl() };
+  for (const listener of startedListeners) {
+    try { listener(info); } catch (err) { console.warn('[SLP] start listener failed:', err.message); }
+  }
+  return true;
+}
+
 function getSlpDir() {
   return getInstallDir();
 }
@@ -319,6 +346,9 @@ function startService() {
 }
 
 async function startServiceOnce() {
+  // Re-read each time, so a terminal server restarted on another port is found.
+  if (ATTACH) return attachToRunning();
+
   const slpBinary = getSlpBinaryPath();
 
   if (!isNonEmptyFile(slpBinary)) {
@@ -510,6 +540,12 @@ async function stopViaCli() {
  * the port is still answering after our child is gone.
  */
 async function stopService() {
+  if (ATTACH) {
+    console.log('[SLP] Attached to a terminal server — leaving it running');
+    serviceHealthy = false;
+    currentPort = null;
+    return;
+  }
   console.log('[SLP] Stopping service...');
 
   if (serviceProcess && !serviceProcess.killed) {
@@ -641,6 +677,7 @@ module.exports = {
   onServiceStarted,
   stopService,
   isOwnedByApp,
+  isAttachMode,
   loadModel,
   unloadModel,
 };
