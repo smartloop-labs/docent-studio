@@ -155,7 +155,7 @@ export default function SpeechModelPicker({ onSaved }: { onSaved?: (ok: boolean)
                       className="w-28 rounded"
                       sx={{ bgcolor: 'var(--sl-white-alpha-5)', '& .MuiLinearProgress-bar': { bgcolor: 'var(--sl-brand-primary)' } }}
                     />
-                    <span className="text-[11px] font-mono w-10 text-right" style={{ color: 'var(--sl-text-muted)' }}>
+                    <span className="text-[11px] font-mono w-10 text-left" style={{ color: 'var(--sl-text-muted)' }}>
                       {Math.round(percent[m.id] ?? 0)}%
                     </span>
                     <button type="button" onClick={() => void api?.cancel(m.id)} className={`${settingsAction.neutral} ${ACTION_WIDTH}`}>
