@@ -105,7 +105,13 @@ function useMicLevel(saved: SavedMicrophone | undefined, active: boolean, onOpen
   return meter;
 }
 
-export default function VoiceSettingsCard({ onSaved }: { onSaved?: (ok: boolean) => void }) {
+export default function VoiceSettingsCard({
+  onSaved,
+  onStorageChanged,
+}: {
+  onSaved?: (ok: boolean) => void;
+  onStorageChanged?: () => void;
+}) {
   /** `undefined` until read from settings. */
   const [saved, setSaved] = useState<SavedMicrophone | undefined>(undefined);
   const [devices, setDevices] = useState<Microphone[]>([]);
@@ -264,7 +270,7 @@ export default function VoiceSettingsCard({ onSaved }: { onSaved?: (ok: boolean)
       </Box>
 
       <Box className="mt-3 p-4" sx={{ bgcolor: 'var(--sl-white-alpha-5)', borderRadius: '12px', border: '1px solid var(--sl-border-subtle)' }}>
-        <SpeechModelPicker onSaved={onSaved} />
+        <SpeechModelPicker onSaved={onSaved} onStorageChanged={onStorageChanged} />
       </Box>
     </Box>
   );

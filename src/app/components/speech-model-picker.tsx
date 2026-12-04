@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, CircularProgress, LinearProgress, Tooltip } from '@mui/material';
 import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
@@ -21,13 +21,23 @@ const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
  * the app; a larger one is downloaded here first (as in screenforge), and
  * can be removed again to free the space.
  */
-export default function SpeechModelPicker({ onSaved }: { onSaved?: (ok: boolean) => void }) {
+export default function SpeechModelPicker({
+  onSaved,
+  onStorageChanged,
+}: {
+  onSaved?: (ok: boolean) => void;
+  /** A model was removed or a download ended, so disk usage moved. */
+  onStorageChanged?: () => void;
+}) {
   const api = window.electronAPI?.speechModels;
   const [models, setModels] = useState<SpeechModel[] | null>(null);
   const [chosen, setChosen] = useState<string>(DEFAULT_SPEECH_MODEL);
   const [percent, setPercent] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
+  // Through a ref so a new callback each parent render doesn't resubscribe.
+  const storageChanged = useRef(onStorageChanged);
+  storageChanged.current = onStorageChanged;
 
   const refresh = useCallback(async () => {
     const result = await api?.list();
@@ -62,6 +72,7 @@ export default function SpeechModelPicker({ onSaved }: { onSaved?: (ok: boolean)
       // but should show it chosen (the one that started it saves that).
       if (p.status === 'completed') setChosen(p.id);
       void refresh();
+      storageChanged.current?.();
     });
   }, [api, refresh]);
 
@@ -91,6 +102,7 @@ export default function SpeechModelPicker({ onSaved }: { onSaved?: (ok: boolean)
     // Saved now, not as this picker read it: another one may have changed it.
     if ((await getSpeechModel()) === id) await choose(DEFAULT_SPEECH_MODEL);
     await refresh();
+    storageChanged.current?.();
   };
 
   return (

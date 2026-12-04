@@ -1014,6 +1014,7 @@ export default function SettingsPage() {
 
                     {/* Voice input — which microphone dictation listens to */}
                     <VoiceSettingsCard
+                        onStorageChanged={loadStorage}
                         onSaved={(ok) => {
                             setSaveMessage(ok ? 'Settings saved' : 'Failed to save');
                             setTimeout(() => setSaveMessage(''), 2000);
