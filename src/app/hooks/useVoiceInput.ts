@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { prepareSpeech, speechStatus, transcribeSpeech, SpeechError, SPEECH_SAMPLE_RATE } from '@/app/services/speech.service';
+import {
+  prepareSpeech, speechStatus, transcribeSpeech, getSpeechModel, SpeechError, SPEECH_SAMPLE_RATE, DEFAULT_SPEECH_MODEL,
+} from '@/app/services/speech.service';
+import { getSavedMicrophone, openMicrophone } from '@/app/services/microphone';
 import captureUrl from '@/app/workers/pcm-capture.worklet.js?url&no-inline';
 
 /**
@@ -73,6 +76,8 @@ type Session = {
   level: number;
   wave: number[];
   loading?: boolean;
+  /** The speech model this session transcribes with. */
+  model: string;
 };
 
 export function useVoiceInput(onTranscript: (text: string) => void) {
@@ -137,7 +142,7 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
 
     try {
       s.busy = true;
-      const text = await transcribeSpeech(audio);
+      const text = await transcribeSpeech(audio, s.model);
       s.busy = false;
       // Cancelled, or the composer went away, during the pass.
       if (s.dead) return;
@@ -170,13 +175,10 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
     let media: MediaStream | null = null;
     let context: AudioContext | null = null;
     try {
-      // macOS asks once, in the main process; a refusal is reported there.
-      const allowed = await (window as any).electronAPI?.requestMicrophone?.();
-      if (allowed === false) throw Object.assign(new Error('denied'), { name: 'NotAllowedError' });
-
-      media = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-      });
+      // The one chosen in Settings, read each time so a change applies at once.
+      const opened = await openMicrophone(await getSavedMicrophone());
+      if (opened.fellBack) console.warn('Voice input: chosen microphone is missing; using the system default');
+      media = opened.stream;
       // The context resamples the microphone to what Whisper takes.
       context = new AudioContext({ sampleRate: SAMPLE_RATE });
       await context.audioWorklet.addModule(captureUrl);
@@ -192,6 +194,7 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
         dead: false,
         level: 0,
         wave: new Array(WAVE_BARS).fill(0),
+        model: await getSpeechModel(),
       };
       const capture = new AudioWorkletNode(context, 'pcm-capture');
       capture.port.onmessage = (event: MessageEvent<Float32Array>) => {
@@ -212,13 +215,19 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
       show(s);
       // The model is fetched (first use) and loaded while the first words are
       // said; a failure here is reported by the transcription that follows.
-      void speechStatus().then(async (status) => {
+      void speechStatus(s.model).then(async (status) => {
         if (!status.available) throw new SpeechError("Voice input isn't part of this build.");
+        // A larger model that isn't on disk is downloaded from Settings, not
+        // behind a dictation: the default does until then.
+        if (!status.modelReady && s.model !== DEFAULT_SPEECH_MODEL) {
+          s.model = DEFAULT_SPEECH_MODEL;
+          status = await speechStatus(s.model);
+        }
         if (!status.modelReady) {
           s.loading = true;
           show(s);
         }
-        await prepareSpeech();
+        await prepareSpeech(s.model);
         s.loading = undefined;
         show(s);
       }).catch((err) => {

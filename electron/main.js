@@ -16,6 +16,7 @@ const { useBundledSlp, bundledModelFiles, hasBundledModel, realHomeDir, isMasBui
 const database = require('./database');
 const { createTray, destroyTray, setMainWindow, setCreateWindow, setAppReady, refreshTray, setTrayProgress, setSetupHandler } = require('./tray');
 const slpService = require('./slp-service');
+const { registerSpeechModelHandlers } = require('./speech-models');
 const healthMonitor = require('./health-monitor');
 const releaseChecker = require('./release-checker');
 const iap = require('./iap');
@@ -76,6 +77,13 @@ ipcMain.handle('voice-request-microphone', async () => {
     console.error('voice-request-microphone failed:', err);
     return false;
   }
+});
+
+// Voice input: the speech models offered, downloading and removing them.
+registerSpeechModelHandlers({
+  ipcMain,
+  getBaseUrl: () => slpService.getLocalBaseUrl(),
+  getWindow: () => mainWindow,
 });
 
 // Open external URL in system browser

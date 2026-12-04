@@ -417,6 +417,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   writeClipboard: (text) => ipcRenderer.invoke('clipboard-write-text', text),
   // Voice input: ask for the microphone (macOS prompts once). Resolves to whether it may be used.
   requestMicrophone: () => ipcRenderer.invoke('voice-request-microphone'),
+  // Voice input: speech (Whisper) models — list, download with progress, cancel, remove.
+  speechModels: {
+    list: () => ipcRenderer.invoke('speech-models-list'),
+    download: (id) => ipcRenderer.invoke('speech-model-download', id),
+    cancel: (id) => ipcRenderer.invoke('speech-model-cancel', id),
+    remove: (id) => ipcRenderer.invoke('speech-model-delete', id),
+    onProgress: (callback) => {
+      const handler = (_event, data) => callback(data);
+      ipcRenderer.on('speech-model-progress', handler);
+      return () => ipcRenderer.off('speech-model-progress', handler);
+    },
+  },
   readClipboard: () => ipcRenderer.invoke('clipboard-read-text'),
   // System info
   platform: process.platform,

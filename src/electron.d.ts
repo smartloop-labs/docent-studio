@@ -24,6 +24,30 @@ export interface ModelDownloadState {
 // `cancelled` marks the one terminal event that is not a completion and not a
 // failure: the user stopped the download. It arrives without `error` on purpose,
 // so nothing that keys off that renders a fault for a button the user pressed.
+/** A speech (Whisper) model the framework offers for voice input. */
+export interface SpeechModel {
+  id: string;
+  label: string;
+  /** Download size. */
+  bytes: number;
+  downloaded: boolean;
+  /** Shipped with the app; can't be removed. */
+  bundled: boolean;
+  downloading: boolean;
+  default: boolean;
+  /** Set while downloading, when the main process has heard progress. */
+  percent?: number;
+}
+
+export interface SpeechModelProgress {
+  id: string;
+  status: 'downloading' | 'completed' | 'cancelled' | 'error';
+  percent?: number;
+  downloaded?: number;
+  total?: number;
+  error?: string;
+}
+
 export interface ModelDownloadProgress extends Omit<ModelDownloadState, 'kind'> {
   kind?: 'primary' | 'aux';
   error?: string;
@@ -132,13 +156,15 @@ export interface StorageCategory {
   /**
    * Models only, and optional because a framework older than this build does
    * not send them: the group subtotals, which partition the category as
-   * `in_use + system + reclaimable + overhead === bytes`.  `reclaimable` is
-   * the 'unused' total, so it is not repeated. `overhead` is what the models
-   * directory holds with no item of its own — the hidden `embeddings/.locks`
-   * tree and the loose embedding GGUF.
+   * `in_use + system + reclaimable + speech + overhead === bytes`.
+   * `reclaimable` is the 'unused' total, so it is not repeated. `speech` is
+   * the optional voice models downloaded from the Voice input card.
+   * `overhead` is what the models directory holds with no item of its own —
+   * the hidden `embeddings/.locks` tree and the loose embedding GGUF.
    */
   in_use?: number;
   system?: number;
+  speech?: number;
   overhead?: number;
 }
 
@@ -491,6 +517,15 @@ export interface ElectronAPI {
   writeClipboard: (text: string) => Promise<void>;
   /** Ask for the microphone (macOS prompts once); whether it may be used. */
   requestMicrophone: () => Promise<boolean>;
+  /** Speech (Whisper) models for voice input. */
+  speechModels: {
+    list: () => Promise<{ success: boolean; models?: SpeechModel[]; error?: string }>;
+    /** Resolves when the download ends; progress arrives through `onProgress`. */
+    download: (id: string) => Promise<{ success: boolean; cancelled?: boolean; error?: string }>;
+    cancel: (id: string) => Promise<{ success: boolean; error?: string }>;
+    remove: (id: string) => Promise<{ success: boolean; data?: SpeechModel; error?: string }>;
+    onProgress: (callback: (data: SpeechModelProgress) => void) => () => void;
+  };
   readClipboard: () => Promise<string>;
   openInFinder: (filePath: string, options?: { createIfMissing?: boolean }) => void;
   showItemInFolder: (filePath: string) => Promise<boolean>;
