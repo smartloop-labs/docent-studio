@@ -8,6 +8,7 @@ export const DEFAULT_COLOR: string;
 export const LEGACY_PINK: string;
 export const API_BASE_URL: string;
 export const CHANGELOG_URL: string;
+export const DOCS_URL: string;
 export const TERMS_URL: string;
 export const SIGNUP_URL: string;
 export const PRIVACY_URL: string;

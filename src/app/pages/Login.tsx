@@ -414,7 +414,7 @@ export default function Login() {
     const providerName = provider === 'google' ? 'Google' : 'Apple';
     return (
       <Box className="relative h-screen w-full flex items-center justify-center bg-sl-bg-base px-6">
-        {/* Outlined and transparent, the shape "Tips to Get Started" uses in
+        {/* Outlined and transparent, the shape the "Get started" card uses in
             chat — a filled card here reads as a thing sitting on the window,
             and nothing is sitting: this is the window's own state while it
             waits. The mark gets the same soft brand tile that box gives its

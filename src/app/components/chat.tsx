@@ -26,12 +26,12 @@ import ThumbDownIcon from '@mui/icons-material/ThumbDown';
 import SaveAltIcon from '@mui/icons-material/SaveAlt';
 import SearchIcon from '@mui/icons-material/Search';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
-import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
 import MessageInput from './message-input';
 import { LogoMark } from './logo';
 import ModelPicker from './model-picker';
+import { isRemote, memoryPressure, modelLabel, MODELS_HOTKEY, sizeTier } from './model-meta';
 
-import { getLocalApiEndpoint, BOOTSTRAP_MODEL } from '@/app/constants';
+import { getLocalApiEndpoint, BOOTSTRAP_MODEL, DOCS_URL } from '@/app/constants';
 import { useAppStatus } from '@/app/contexts/AppStatusContext';
 import { useModelStatus } from '@/app/contexts/ModelStatusContext';
 import { usePanels } from '@/app/contexts/PanelContext';
@@ -1064,11 +1064,29 @@ export default function Chat(props: {
   // — and keeps the openers, which are the part that's actually useful.
   const { anyPanelOpen } = usePanels();
   const centerEmptyState = isEmptyConversation && !anyPanelOpen;
-  // The non-centred empty view fills its body with the Tips card instead of the
+  // The non-centred empty view fills its body with the "Get started" card instead of the
   // opener pills. The pills belong under a centred composer — strung along the
   // bottom of a full-width column they read as a toolbar — and the body they'd
   // otherwise leave blank is exactly the room the card wants.
-  const showTips = isEmptyConversation && anyPanelOpen && isServiceReady && !!props.project;
+  // Not gated on the service: the card is mostly fixed text, so it shows at
+  // once and the recommended-model rows fill in when the catalog arrives.
+  const showTips = isEmptyConversation && anyPanelOpen && !!props.project;
+
+  // The "Get started" card's model advice: which catalog models are flagged recommended,
+  // and whether this machine has the memory and disk for them. Read once the
+  // card is shown, so the free-disk figure is current when the user looks.
+  const { localModels } = useModelStatus();
+  const [tipsSystem, setTipsSystem] = useState<{ totalMemGb: number; freeDiskGb: number | null } | null>(null);
+  useEffect(() => {
+    if (!showTips) return;
+    window.electronAPI?.getMachineResources?.()
+      .then(setTipsSystem)
+      .catch(() => { });
+  }, [showTips]);
+  const recommendedModels = useMemo(
+    () => (localModels || []).filter((m: any) => m.recommended === true && !isRemote(m)).slice(0, 3),
+    [localModels],
+  );
 
   // The first message rising into the emptied conversation. The composer is NOT
   // animated with it: it snaps from the centre to the bottom, because a box gliding
@@ -1352,55 +1370,54 @@ export default function Chat(props: {
                     width: '100%',
                   }}
                 >
-                  <div className="flex items-center gap-3 mb-6">
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        width: '40px',
-                        height: '40px',
-                        borderRadius: '10px',
-                        bgcolor: 'var(--sl-brand-alpha-10)',
-                        border: '1px solid var(--sl-brand-alpha-20)',
-                      }}
-                    >
-                      <LogoMark className="h-6 w-6" />
-                    </Box>
-                    <h2 className="text-lg md:text-xl font-semibold text-sl-text-primary">Tips to Get Started</h2>
-                  </div>
-
-                  {/* Each tip names a panel by its label, never by its icon.
-                      The tip this replaces said to click a wrench in the right
-                      panel: the rail's skills glyph was never that wrench, and
-                      a theme can replace the glyph outright, so the sentence
-                      was wrong twice over and had no way of staying right.
-                      Labels are the part that holds still. */}
-                  <div className="space-y-4">
-                    <div className="flex items-start gap-3">
-                      <FiberManualRecordIcon sx={{ color: 'var(--sl-brand-primary)', fontSize: 8, mt: 0.8, flexShrink: 0 }} />
-                      <p className="text-sl-text-tertiary text-xs md:text-sm leading-relaxed">
-                        <span className="font-semibold text-sl-text-primary">Let Auto pick the model:</span> Turn on as many models as you like in the composer’s picker. Auto reads each request and routes it to whichever one has the capability it needs, so you never switch by hand
-                      </p>
-                    </div>
-                    <div className="flex items-start gap-3">
-                      <FiberManualRecordIcon sx={{ color: 'var(--sl-brand-primary)', fontSize: 8, mt: 0.8, flexShrink: 0 }} />
-                      <p className="text-sl-text-tertiary text-xs md:text-sm leading-relaxed">
-                        <span className="font-semibold text-sl-text-primary">Enrich the project’s knowledge:</span> Add documents to the project and the assistant draws on them when a question calls for it, with references back to the ones it used
-                      </p>
-                    </div>
-                    <div className="flex items-start gap-3">
-                      <FiberManualRecordIcon sx={{ color: 'var(--sl-brand-primary)', fontSize: 8, mt: 0.8, flexShrink: 0 }} />
-                      <p className="text-sl-text-tertiary text-xs md:text-sm leading-relaxed">
-                        <span className="font-semibold text-sl-text-primary">Teach it with skills:</span> Type <span className="font-mono text-sl-brand-primary">/skill-name</span> in the chat box to run a skill. Write and edit them in the Skills panel, and they apply to the whole project
-                      </p>
-                    </div>
-                    <div className="flex items-start gap-3">
-                      <FiberManualRecordIcon sx={{ color: 'var(--sl-brand-primary)', fontSize: 8, mt: 0.8, flexShrink: 0 }} />
-                      <p className="text-sl-text-tertiary text-xs md:text-sm leading-relaxed">
-                        <span className="font-semibold text-sl-text-primary">Connect your tools:</span> Pick one from the Connections panel and click to connect, or paste any MCP server’s URL to add your own. Its tools are then called whenever a question needs them
-                      </p>
-                    </div>
+                  {/* Where models come from, which to get first, and what
+                      they cost this machine. The list is the catalog's own
+                      `recommended` flag, so it follows the backend rather
+                      than a name baked in here. Everything else the app
+                      does lives in the docs, linked at the end. */}
+                  <div className="flex flex-col gap-3">
+                    <p className="text-sl-text-tertiary text-xs md:text-sm leading-relaxed">
+                      Download a recommended model: open the model picker, the <span className="font-semibold text-sl-text-primary">Auto</span> button under the chat box (<span className="font-mono text-sl-brand-primary">{MODELS_HOTKEY}</span>), and click the download icon on a model tagged <span className="font-semibold text-sl-text-primary">Recommended</span>. It downloads once, runs on this machine, and your chats never leave it
+                    </p>
+                    {recommendedModels.length > 0 && (
+                      <div className="flex flex-col gap-1.5">
+                        {recommendedModels.map((m: any) => {
+                          const name = m.name || m.id || m.model;
+                          const tier = sizeTier(m);
+                          const pressure = memoryPressure(m, tipsSystem?.totalMemGb ?? null);
+                          return (
+                            <div key={name} className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[9px] px-1.5 py-0.5 rounded font-semibold uppercase border border-[var(--sl-brand-alpha-30)] text-sl-brand-primary opacity-70">{modelLabel(m)}</span>
+                              {tier && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded font-semibold uppercase border border-sl-border text-sl-text-faint">{tier.label}</span>
+                              )}
+                              {pressure && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded font-semibold uppercase" style={{ border: `1px solid ${pressure.border}`, color: pressure.color }}>
+                                  ~{pressure.gb} GB RAM · {pressure.label}
+                                </span>
+                              )}
+                              {m.downloaded && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded font-semibold uppercase border border-[var(--sl-brand-alpha-30)] text-sl-brand-primary opacity-70">Downloaded</span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <p className="text-sl-text-tertiary text-xs leading-relaxed">
+                      Plan on roughly 1 GB of memory and disk for every billion parameters: a 4B model wants about 4 GB of each, and 8 GB of RAM is a comfortable minimum. Keep memory use under about half of what the machine has, and close heavy apps if replies slow down
+                      {tipsSystem && (
+                        <>. This machine has <span className="font-semibold text-sl-text-primary">{tipsSystem.totalMemGb} GB RAM</span>{tipsSystem.freeDiskGb != null && <> and <span className="font-semibold text-sl-text-primary">{tipsSystem.freeDiskGb} GB free</span> on the disk models are saved to</>}</>
+                      )}
+                      . Unused models can be removed in Settings › Clean up. More in the{' '}
+                      <button
+                        type="button"
+                        onClick={() => window.electronAPI?.openExternal(DOCS_URL)}
+                        className="text-sl-brand-primary cursor-pointer hover:underline"
+                      >
+                        documentation
+                      </button>
+                    </p>
                   </div>
                 </Box>
                 <div className="flex-1"></div>
@@ -1876,7 +1893,7 @@ export default function Chat(props: {
               it, so the centred empty view enters and leaves as one piece. Pinned
               to the stack's bottom edge, which is the edge a growing composer
               moves — so they slide down with it rather than being written over.
-              With a panel open the Tips card in the body says this instead. */}
+              With a panel open the "Get started" card in the body says this instead. */}
           <div
             aria-hidden={!centerEmptyState}
             className={`absolute left-0 right-0 top-full px-3 md:px-4 ${centerEmptyState ? 'visible' : 'invisible pointer-events-none'}`}

@@ -465,6 +465,7 @@ export interface ElectronAPI {
     freeMemGb: number;
     gpu: string | null;
   }>;
+  getMachineResources: () => Promise<{ totalMemGb: number; freeDiskGb: number | null }>;
   // Web search allowance — proxied to SLP's /v1/websearch/status. `unsupported`: SLP predates the route.
   getWebSearchStatus: () => Promise<{ success: boolean; data?: WebSearchStatus; unsupported?: boolean; error?: string }>;
   // Cloud model allowance — proxied to SLP's /v1/chat/quota. `unavailable`: signed out or no cloud access.

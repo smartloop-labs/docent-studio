@@ -1575,6 +1575,18 @@ ipcMain.handle('get-system-info', async () => {
   };
 });
 
+// IPC: memory and free disk only — no GPU probe, so it answers at once. The
+// empty conversation's "Get started" card reads it to say whether this machine
+// has room for a recommended model.
+ipcMain.handle('get-machine-resources', async () => {
+  let freeDiskGb = null;
+  try {
+    const s = await fs.promises.statfs(slpService.getSlpDir());
+    freeDiskGb = Math.round((s.bavail * s.bsize) / (1024 ** 3) * 10) / 10;
+  } catch { /* SLP home not created yet, or statfs unsupported */ }
+  return { totalMemGb: Math.round(os.totalmem() / (1024 ** 3) * 10) / 10, freeDiskGb };
+});
+
 // IPC: start/stop SLP service from renderer
 ipcMain.handle('slp-service-start', async () => {
   const result = await slpService.startService();

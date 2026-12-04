@@ -372,3 +372,7 @@ export function describeFailure(failure: DownloadFailure, canContact: boolean, c
             return { headline: failed, body: detail || message, action: 'retry', tone: 'error' };
     }
 }
+
+// Cmd/Ctrl+Shift+M opens the model picker — inherited from the rail's old Models
+// section. Shared so the picker's tooltip and the "Get started" card name the same keys.
+export const MODELS_HOTKEY = (window as any).electronAPI?.platform === 'darwin' ? '\u2318\u21e7M' : 'Ctrl+Shift+M';

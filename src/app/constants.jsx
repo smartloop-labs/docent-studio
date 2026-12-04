@@ -104,3 +104,6 @@ export const isBootstrapModel = (name) => {
   const n = String(name).trim().toLowerCase();
   return n === BOOTSTRAP_MODEL || BOOTSTRAP_MODEL_ALIASES.includes(n);
 };
+
+// Product documentation, linked from the empty conversation's "Get started" card.
+export const DOCS_URL = "https://smartloop.ai/docs/getting-started/";
