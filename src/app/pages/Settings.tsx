@@ -78,6 +78,9 @@ const CLEANABLE = [
 // that is the point, since burying active models in the remainder is what made
 // the panel read as "one long System bar".
 const MODELS_IN_USE_COLOR = 'var(--sl-brand-primary)';
+// The larger voice models someone downloaded.  Not cleanable either: they
+// are removed from the Voice input card, where they were chosen.
+const SPEECH_MODELS_COLOR = 'var(--sl-status-info)';
 const SYSTEM_COLOR = 'var(--sl-white-alpha-10)';
 
 
@@ -1071,6 +1074,7 @@ export default function SettingsPage() {
                             // "fix" this to models?.kept — that includes the
                             // bundled trees, which belong to System.
                             const modelsInUse = models?.in_use ?? 0;
+                            const speechModels = models?.speech ?? 0;
                             const frameworkModels = (models?.system ?? 0) + (models?.overhead ?? 0);
 
                             const cleanableSum = cats.reduce((sum, c) => sum + reclaimableOf(c.key), 0);
@@ -1079,7 +1083,7 @@ export default function SettingsPage() {
                             // bundled models, conversations, live projects,
                             // config.json, studio.db — and orphaned project dirs,
                             // which are swept without ever being drawn.
-                            const system = Math.max(0, totalFolder - modelsInUse - cleanableSum);
+                            const system = Math.max(0, totalFolder - modelsInUse - speechModels - cleanableSum);
                             const pct = (n: number) => (totalFolder > 0 ? (n / totalFolder) * 100 : 0);
 
                             // Bar order, biggest commitment first: what is in use,
@@ -1097,6 +1101,13 @@ export default function SettingsPage() {
                                     color: MODELS_IN_USE_COLOR,
                                     bytes: modelsInUse,
                                     title: `Models — ${formatBytes(modelsInUse)}. Switched on in at least one project, or loaded right now. Cleaning never touches these.`,
+                                },
+                                {
+                                    key: 'speech_models',
+                                    label: 'Voice models',
+                                    color: SPEECH_MODELS_COLOR,
+                                    bytes: speechModels,
+                                    title: `Voice models — ${formatBytes(speechModels)}. The larger voice models you downloaded. Cleaning never touches these; remove them from Voice input above.`,
                                 },
                                 ...cats.map((c) => ({
                                     key: c.key,

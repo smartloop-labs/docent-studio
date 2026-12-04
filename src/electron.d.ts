@@ -156,13 +156,15 @@ export interface StorageCategory {
   /**
    * Models only, and optional because a framework older than this build does
    * not send them: the group subtotals, which partition the category as
-   * `in_use + system + reclaimable + overhead === bytes`.  `reclaimable` is
-   * the 'unused' total, so it is not repeated. `overhead` is what the models
-   * directory holds with no item of its own — the hidden `embeddings/.locks`
-   * tree and the loose embedding GGUF.
+   * `in_use + system + reclaimable + speech + overhead === bytes`.
+   * `reclaimable` is the 'unused' total, so it is not repeated. `speech` is
+   * the optional voice models downloaded from the Voice input card.
+   * `overhead` is what the models directory holds with no item of its own —
+   * the hidden `embeddings/.locks` tree and the loose embedding GGUF.
    */
   in_use?: number;
   system?: number;
+  speech?: number;
   overhead?: number;
 }
 
