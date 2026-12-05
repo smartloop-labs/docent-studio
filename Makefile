@@ -75,6 +75,7 @@ help-electron:
 	@echo "  make stop                    - Stop the running SLP service"
 	@echo "  make rebuild-electron        - Quick rebuild (skips npm install)"
 	@echo "  make run-electron-dev        - Run Electron app in development mode"
+	@echo "  make electron-dev-attach     - Run it against the SLP server already running in a terminal"
 	@echo "  make prefetch-dev            - Pre-download the bootstrap model + template (skips the splash download)"
 	@echo "  make stage-model             - Clone the chat model into build/models/ so it ships inside the app"
 	@echo "  make logs-dev                - Tail the Electron main-process log (mac/win/linux)"
@@ -493,6 +494,13 @@ endif
 
 # Alias for run-electron-dev
 electron-dev: run-electron-dev
+
+# Dev against the SLP server running in a terminal (`make run-debug` in the
+# smartloop repo): no framework is staged or started, and quitting leaves the
+# server running.  Docent attaches to the same server through server.port.
+electron-dev-attach: stage-model-dev stage-template rebuild-native
+	@echo "🔌 Starting Electron app attached to the running SLP server..."
+	SLP_ATTACH=1 npm run electron-dev
 
 # App name electron-log uses for its per-user log directory. In dev this is the
 # package.json "name" (app.name); keep in sync if that ever changes.
