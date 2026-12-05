@@ -520,6 +520,8 @@ export interface ElectronAPI {
   writeClipboard: (text: string) => Promise<void>;
   /** Ask for the microphone (macOS prompts once); whether it may be used. */
   requestMicrophone: () => Promise<boolean>;
+  /** Read text (a reply's markdown) aloud; resolves with a WAV file. */
+  speakText: (text: string, model?: string) => Promise<{ success: boolean; audio?: Uint8Array; error?: string }>;
   /** Speech models: Whisper for voice input, Kokoro for reading aloud. */
   speechModels: {
     list: (kind?: SpeechModelKind) => Promise<{ success: boolean; models?: SpeechModel[]; error?: string }>;

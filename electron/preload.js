@@ -417,6 +417,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   writeClipboard: (text) => ipcRenderer.invoke('clipboard-write-text', text),
   // Voice input: ask for the microphone (macOS prompts once). Resolves to whether it may be used.
   requestMicrophone: () => ipcRenderer.invoke('voice-request-microphone'),
+  // Read a reply aloud (Kokoro, in the framework): a WAV file back.
+  speakText: (text, model) => ipcRenderer.invoke('speech-speak', { text, model }),
   // Speech models — Whisper (`transcribe`) and Kokoro (`speak`): list, download with progress, cancel, remove.
   speechModels: {
     list: (kind) => ipcRenderer.invoke('speech-models-list', kind),
