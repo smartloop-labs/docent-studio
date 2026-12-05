@@ -29,6 +29,19 @@ export async function setSpeechModel(id: string): Promise<void> {
   await storageService.setSetting(SPEECH_MODEL_SETTING, id);
 }
 
+/** The model replies are read aloud with, chosen in Settings. */
+export const VOICE_MODEL_SETTING = 'voice_output_model';
+export const DEFAULT_VOICE_MODEL = 'kokoro';
+
+export async function getVoiceModel(): Promise<string> {
+  const saved = await storageService.getSetting(VOICE_MODEL_SETTING);
+  return typeof saved === 'string' && saved ? saved : DEFAULT_VOICE_MODEL;
+}
+
+export async function setVoiceModel(id: string): Promise<void> {
+  await storageService.setSetting(VOICE_MODEL_SETTING, id);
+}
+
 const query = (model: string) => `?model=${encodeURIComponent(model)}`;
 
 /** A failure whose message is already fit to show. */

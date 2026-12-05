@@ -1,6 +1,7 @@
-// Speech (Whisper) models for voice input: list what the framework offers,
-// download a larger one with progress, cancel, remove. The framework does the
-// work (`/v1/audio/models`); this relays it to the renderer.
+// Speech models: Whisper for voice input (kind `transcribe`) and Kokoro for
+// reading replies aloud (kind `speak`). List what the framework offers,
+// download one with progress, cancel, remove. The framework does the work
+// (`/v1/audio/models`); this relays it to the renderer.
 
 // Latest progress per download in flight, so a Settings page opened
 // mid-download picks up where it is instead of showing 0%.
@@ -25,8 +26,8 @@ function registerSpeechModelHandlers({ ipcMain, getBaseUrl, getWindow }) {
     }
   };
 
-  ipcMain.handle('speech-models-list', async () => {
-    const result = await call('GET', '/v1/audio/models');
+  ipcMain.handle('speech-models-list', async (_event, kind = 'transcribe') => {
+    const result = await call('GET', `/v1/audio/models?kind=${encodeURIComponent(kind)}`);
     if (!result.success) return result;
     const models = result.data.map((m) => {
       const progress = progressById.get(m.id);
@@ -91,6 +92,7 @@ function registerSpeechModelHandlers({ ipcMain, getBaseUrl, getWindow }) {
 
   ipcMain.handle('speech-model-delete', (_event, id) =>
     call('DELETE', `/v1/audio/models/${encodeURIComponent(id)}`));
+
 }
 
 module.exports = { registerSpeechModelHandlers };

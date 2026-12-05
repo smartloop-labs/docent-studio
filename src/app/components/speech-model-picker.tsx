@@ -5,9 +5,11 @@ import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import DownloadIcon from '@mui/icons-material/Download';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import CloseIcon from '@mui/icons-material/Close';
-import type { SpeechModel } from '@/electron';
+import type { SpeechModel, SpeechModelKind } from '@/electron';
 import { settingsAction } from '@/app/components/settings-action';
-import { DEFAULT_SPEECH_MODEL, getSpeechModel, setSpeechModel } from '@/app/services/speech.service';
+import {
+  DEFAULT_SPEECH_MODEL, DEFAULT_VOICE_MODEL, getSpeechModel, getVoiceModel, setSpeechModel, setVoiceModel,
+} from '@/app/services/speech.service';
 
 /** Download, Cancel and Remove take turns in each row's action slot, and
  *  the rows stack, so all three are one width and the column lines up. */
@@ -16,22 +18,46 @@ const ACTION_WIDTH = 'w-36';
 const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 
+/** What each kind of model is for, and where its choice is saved. */
+const KINDS = {
+  transcribe: {
+    title: 'Speech model',
+    blurb: 'Transcribed on this computer with Whisper. Larger models hear more accurately, and take longer to load.',
+    fallback: DEFAULT_SPEECH_MODEL,
+    load: getSpeechModel,
+    save: setSpeechModel,
+  },
+  speak: {
+    title: 'Voice model',
+    blurb: 'Replies are read aloud on this computer with Kokoro.',
+    fallback: DEFAULT_VOICE_MODEL,
+    load: getVoiceModel,
+    save: setVoiceModel,
+  },
+} as const;
+
 /**
- * Which Whisper model voice input transcribes with. The default ships with
- * the app; a larger one is downloaded here first (as in screenforge), and
- * can be removed again to free the space.
+ * Which model voice input transcribes with (`transcribe`, Whisper) or replies
+ * are read aloud with (`speak`, Kokoro). The default ships with the app;
+ * another is downloaded here first (as in screenforge), and can be removed
+ * again to free the space.
  */
 export default function SpeechModelPicker({
+  kind = 'transcribe',
   onSaved,
   onStorageChanged,
 }: {
+  kind?: SpeechModelKind;
   onSaved?: (ok: boolean) => void;
   /** A model was removed or a download ended, so disk usage moved. */
   onStorageChanged?: () => void;
 }) {
   const api = window.electronAPI?.speechModels;
+  const { title, blurb, fallback, load, save } = KINDS[kind];
   const [models, setModels] = useState<SpeechModel[] | null>(null);
-  const [chosen, setChosen] = useState<string>(DEFAULT_SPEECH_MODEL);
+  const [chosen, setChosen] = useState<string>(fallback);
+  // Progress arrives for every model; only this kind's are this picker's.
+  const ids = useRef(new Set<string>());
   const [percent, setPercent] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -40,12 +66,13 @@ export default function SpeechModelPicker({
   storageChanged.current = onStorageChanged;
 
   const refresh = useCallback(async () => {
-    const result = await api?.list();
+    const result = await api?.list(kind);
     if (!result?.success) {
       setError(result?.error ?? 'Speech models are not available.');
       return;
     }
     setError('');
+    ids.current = new Set((result.models ?? []).map((m) => m.id));
     setModels(result.models ?? []);
     // A Settings page opened mid-download picks up its progress.
     setPercent((prev) => {
@@ -53,12 +80,13 @@ export default function SpeechModelPicker({
       for (const m of result.models ?? []) if (m.downloading && m.percent !== undefined) next[m.id] = m.percent;
       return next;
     });
-  }, [api]);
+  }, [api, kind]);
 
   useEffect(() => {
-    void getSpeechModel().then(setChosen);
+    void load().then(setChosen);
     void refresh();
     return api?.onProgress((p) => {
+      if (!ids.current.has(p.id)) return;
       if (p.status === 'downloading') {
         setPercent((prev) => ({ ...prev, [p.id]: p.percent ?? 0 }));
         return;
@@ -74,11 +102,11 @@ export default function SpeechModelPicker({
       void refresh();
       storageChanged.current?.();
     });
-  }, [api, refresh]);
+  }, [api, refresh, load]);
 
   const choose = async (id: string) => {
     setChosen(id);
-    await setSpeechModel(id);
+    await save(id);
     onSaved?.(true);
   };
 
@@ -100,7 +128,7 @@ export default function SpeechModelPicker({
       return;
     }
     // Saved now, not as this picker read it: another one may have changed it.
-    if ((await getSpeechModel()) === id) await choose(DEFAULT_SPEECH_MODEL);
+    if ((await load()) === id) await choose(fallback);
     await refresh();
     storageChanged.current?.();
   };
@@ -108,10 +136,8 @@ export default function SpeechModelPicker({
   return (
     <Box className="flex flex-col gap-3">
       <Box>
-        <h3 className="text-sm font-medium mb-1" style={{ color: 'var(--sl-text-primary)' }}>Speech model</h3>
-        <p className="text-xs" style={{ color: 'var(--sl-text-disabled)' }}>
-          Transcribed on this computer with Whisper. Larger models hear more accurately, and take longer to load.
-        </p>
+        <h3 className="text-sm font-medium mb-1" style={{ color: 'var(--sl-text-primary)' }}>{title}</h3>
+        <p className="text-xs" style={{ color: 'var(--sl-text-disabled)' }}>{blurb}</p>
       </Box>
 
       {models === null && !error && <CircularProgress size={16} sx={{ color: 'var(--sl-brand-primary)' }} />}
@@ -119,11 +145,11 @@ export default function SpeechModelPicker({
       <Box className="flex flex-col gap-1">
         {models?.map((m, _i, all) => {
           const downloading = m.downloading || percent[m.id] !== undefined;
-          // The default is fetched by the first dictation if need be.
+          // The default is fetched on first use if need be.
           const canChoose = (m.downloaded || m.default) && !downloading;
-          // A saved model that isn't on disk: dictation uses the default, so show that.
+          // A saved model that isn't on disk: the default is used, so show that.
           const usable = all.some((o) => o.id === chosen && (o.downloaded || o.default));
-          const selected = (usable ? chosen : DEFAULT_SPEECH_MODEL) === m.id && canChoose;
+          const selected = (usable ? chosen : fallback) === m.id && canChoose;
           return (
             <Box
               key={m.id}

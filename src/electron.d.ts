@@ -24,11 +24,14 @@ export interface ModelDownloadState {
 // `cancelled` marks the one terminal event that is not a completion and not a
 // failure: the user stopped the download. It arrives without `error` on purpose,
 // so nothing that keys off that renders a fault for a button the user pressed.
-/** A speech (Whisper) model the framework offers for voice input. */
+/** A speech model the framework offers: Whisper for voice input, Kokoro for reading aloud. */
+export type SpeechModelKind = 'transcribe' | 'speak';
+
 export interface SpeechModel {
   id: string;
   label: string;
-  /** Download size. */
+  kind: SpeechModelKind;
+  /** Download size, every file together. */
   bytes: number;
   downloaded: boolean;
   /** Shipped with the app; can't be removed. */
@@ -517,9 +520,9 @@ export interface ElectronAPI {
   writeClipboard: (text: string) => Promise<void>;
   /** Ask for the microphone (macOS prompts once); whether it may be used. */
   requestMicrophone: () => Promise<boolean>;
-  /** Speech (Whisper) models for voice input. */
+  /** Speech models: Whisper for voice input, Kokoro for reading aloud. */
   speechModels: {
-    list: () => Promise<{ success: boolean; models?: SpeechModel[]; error?: string }>;
+    list: (kind?: SpeechModelKind) => Promise<{ success: boolean; models?: SpeechModel[]; error?: string }>;
     /** Resolves when the download ends; progress arrives through `onProgress`. */
     download: (id: string) => Promise<{ success: boolean; cancelled?: boolean; error?: string }>;
     cancel: (id: string) => Promise<{ success: boolean; error?: string }>;
