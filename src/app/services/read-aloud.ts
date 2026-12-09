@@ -1,6 +1,6 @@
 import { getLocalApiEndpoint } from '@/app/constants';
 import { toSpeakable } from '@/app/services/speakable-text';
-import { getVoice, getVoiceModel } from '@/app/services/speech.service';
+import { getVoice, getVoiceModel, getVoiceSpeed } from '@/app/services/speech.service';
 
 /** Where a reading is: making the first sentence, playing, or done. */
 export type ReadingPhase = 'idle' | 'loading' | 'playing';
@@ -65,8 +65,8 @@ async function failure(response: Response): Promise<string> {
 }
 
 /**
- * Read `text` (a reply's markdown) aloud with the model and voice chosen
- * in Settings, or `voice` in place of the chosen one. Playing starts
+ * Read `text` (a reply's markdown) aloud with the model, voice and speed
+ * chosen in Settings, or `voice` in place of the chosen one. Playing starts
  * with the first sentence, while the rest is still being made. Stops
  * whatever else was reading. `onPhase` hears each change; `onError` a
  * message fit to show.
@@ -92,12 +92,17 @@ export function readAloud(
   void (async () => {
     const input = toSpeakable(text);
     if (!input) throw new Error('There is nothing here to read aloud.');
-    const [base, model, chosen] = await Promise.all([getLocalApiEndpoint(), getVoiceModel(), voice ?? getVoice()]);
+    const [base, model, chosen, speed] = await Promise.all([
+      getLocalApiEndpoint(),
+      getVoiceModel(),
+      voice ?? getVoice(),
+      getVoiceSpeed(),
+    ]);
     if (!base) throw new Error('Docent is still starting. Try again in a moment.');
     const response = await fetch(`${base}/v1/audio/speech`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ input, model, voice: chosen, response_format: 'pcm' }),
+      body: JSON.stringify({ input, model, voice: chosen, speed, response_format: 'pcm' }),
       signal: playback.abort.signal,
     });
     if (!response.ok) throw new Error(await failure(response));

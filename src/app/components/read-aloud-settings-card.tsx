@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Box, ListSubheader, MenuItem, Select } from '@mui/material';
+import { Box, ListSubheader, MenuItem, Select, Slider } from '@mui/material';
 import SpeechModelPicker from '@/app/components/speech-model-picker';
 import { settingsAction } from '@/app/components/settings-action';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
 import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import CheckIcon from '@mui/icons-material/Check';
 import type { SpeechVoice } from '@/electron';
-import { DEFAULT_VOICE, getVoice, setVoice } from '@/app/services/speech.service';
+import {
+  DEFAULT_VOICE, DEFAULT_VOICE_SPEED, VOICE_SPEED_RANGE, getVoice, getVoiceSpeed, setVoice, setVoiceSpeed,
+} from '@/app/services/speech.service';
 import { readAloud, type Reading, type ReadingPhase } from '@/app/services/read-aloud';
 
 /** The voice list and the preview under it share one width, as in Voice input. */
@@ -23,8 +25,8 @@ const GROUPS: { accent: SpeechVoice['accent']; gender: SpeechVoice['gender']; ti
 const sample = (name: string) => `Hi, I'm ${name}. This is how replies will sound when they're read aloud.`;
 
 /**
- * Settings for reading replies aloud: the voice, a preview of it, and the
- * model (Kokoro) it is read with.
+ * Settings for reading replies aloud: the voice, how fast it reads, a
+ * preview of both, and the model (Kokoro) it is read with.
  */
 export default function ReadAloudSettingsCard({
   onSaved,
@@ -35,12 +37,14 @@ export default function ReadAloudSettingsCard({
 }) {
   const [voices, setVoices] = useState<SpeechVoice[] | null>(null);
   const [chosen, setChosen] = useState(DEFAULT_VOICE);
+  const [speed, setSpeed] = useState<number>(DEFAULT_VOICE_SPEED);
   const [phase, setPhase] = useState<ReadingPhase>('idle');
   const [error, setError] = useState('');
   const reading = useRef<Reading | null>(null);
 
   useEffect(() => {
     void getVoice().then(setChosen);
+    void getVoiceSpeed().then(setSpeed);
     // Every Kokoro model reads with the same voices.
     void window.electronAPI?.speechModels.list('speak').then((result) => {
       if (!result.success) {
@@ -64,13 +68,19 @@ export default function ReadAloudSettingsCard({
     onSaved?.(true);
   };
 
+  const saveSpeed = async (value: number) => {
+    reading.current?.stop();
+    await setVoiceSpeed(value);
+    onSaved?.(true);
+  };
+
   const preview = () => {
     if (!current) return;
     setError('');
     reading.current = readAloud(sample(current.name), setPhase, setError, current.id);
   };
 
-  const status = error || (phase === 'loading' ? 'Preparing…' : phase === 'playing' ? `Playing ${current?.name ?? ''}…` : 'Press Preview to hear the voice.');
+  const status = error || (phase === 'loading' ? 'Preparing…' : phase === 'playing' ? `Playing ${current?.name ?? ''}…` : 'Press Preview to hear the voice at this speed.');
 
   return (
     <Box className="mb-6 md:mb-8 p-4 md:p-6 rounded-xl" sx={{ bgcolor: 'var(--sl-bg-surface-1)', border: '1px solid var(--sl-border-default)' }}>
@@ -137,6 +147,34 @@ export default function ReadAloudSettingsCard({
               ];
             })}
           </Select>
+        </Box>
+
+        <Box className="flex items-center justify-between gap-4">
+          <Box className="min-w-0">
+            <h3 className="text-sm font-medium mb-1" style={{ color: 'var(--sl-text-primary)' }}>Speed</h3>
+            <p className="text-xs" style={{ color: 'var(--sl-text-disabled)' }}>
+              {speed === DEFAULT_VOICE_SPEED ? 'The voice\'s own pace' : `${speed.toFixed(2)}× its own pace`}
+            </p>
+          </Box>
+          <Box className={`flex items-center gap-3 shrink-0 ${CONTROL_WIDTH}`}>
+            <span className="text-xs" style={{ color: 'var(--sl-text-disabled)' }}>Slower</span>
+            <Slider
+              size="small"
+              aria-label="Reading speed"
+              min={VOICE_SPEED_RANGE.min}
+              max={VOICE_SPEED_RANGE.max}
+              step={VOICE_SPEED_RANGE.step}
+              marks={[{ value: DEFAULT_VOICE_SPEED }]}
+              value={speed}
+              onChange={(_e, v) => setSpeed(v as number)}
+              onChangeCommitted={(_e, v) => void saveSpeed(v as number)}
+              sx={{
+                color: 'var(--sl-brand-primary)',
+                '& .MuiSlider-mark': { bgcolor: 'var(--sl-text-muted)', height: 8, width: 2 },
+              }}
+            />
+            <span className="text-xs" style={{ color: 'var(--sl-text-disabled)' }}>Faster</span>
+          </Box>
         </Box>
 
         <Box className="flex items-center justify-between gap-4">

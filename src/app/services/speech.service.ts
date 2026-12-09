@@ -55,6 +55,22 @@ export async function setVoice(id: string): Promise<void> {
   await storageService.setSetting(VOICE_SETTING, id);
 }
 
+/** How fast replies are read, chosen in Settings: 1 is Kokoro's own pace. */
+export const VOICE_SPEED_SETTING = 'voice_output_speed';
+export const DEFAULT_VOICE_SPEED = 1;
+export const VOICE_SPEED_RANGE = { min: 0.75, max: 1.5, step: 0.05 } as const;
+
+export async function getVoiceSpeed(): Promise<number> {
+  const saved = Number(await storageService.getSetting(VOICE_SPEED_SETTING));
+  return Number.isFinite(saved) && saved >= VOICE_SPEED_RANGE.min && saved <= VOICE_SPEED_RANGE.max
+    ? saved
+    : DEFAULT_VOICE_SPEED;
+}
+
+export async function setVoiceSpeed(speed: number): Promise<void> {
+  await storageService.setSetting(VOICE_SPEED_SETTING, speed);
+}
+
 const query = (model: string) => `?model=${encodeURIComponent(model)}`;
 
 /** A failure whose message is already fit to show. */
