@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { CircularProgress, Tooltip } from '@mui/material';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
 import StopRoundedIcon from '@mui/icons-material/StopRounded';
-import { readAloud, type Reading, type ReadingPhase } from '@/app/services/read-aloud';
+import { readAloud, warmReadAloud, type Reading, type ReadingPhase } from '@/app/services/read-aloud';
 
 /**
- * Reads a reply aloud (Kokoro, in the framework, via main). Click to start;
- * click again, or start another reply, to stop.
+ * Reads a reply aloud (Kokoro, in the framework), starting with its first
+ * sentence. Click to start; click again, or start another reply, to stop.
  */
 export default function ReadAloudButton({ text }: { text: string }) {
   const [phase, setPhase] = useState<ReadingPhase>('idle');
@@ -28,6 +28,8 @@ export default function ReadAloudButton({ text }: { text: string }) {
         type="button"
         aria-label={phase === 'idle' ? 'Read aloud' : 'Stop reading'}
         onClick={() => (phase === 'idle' ? start() : reading.current?.stop())}
+        // About to be pressed: have the voice loaded by then.
+        onMouseEnter={warmReadAloud}
         className="flex items-center justify-center w-7 h-7 rounded border transition-colors"
         style={{
           color: error ? 'var(--sl-status-warning)' : phase === 'idle' ? 'var(--sl-text-muted)' : 'var(--sl-brand-primary)',

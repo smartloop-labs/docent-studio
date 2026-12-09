@@ -3,14 +3,14 @@
 // heading or list item without closing punctuation gets a full stop so the
 // voice pauses after it. Blank lines stay: Kokoro pauses longer there.
 
-function toSpeakable(markdown) {
+export function toSpeakable(markdown: string): string {
   const lines = String(markdown ?? '')
     .replace(/\r\n?/g, '\n')
     // Fenced code blocks, whole.
     .replace(/^\s*(```|~~~)[^\n]*\n[\s\S]*?(^\s*\1\s*$|$(?![\s\S]))/gm, '\n')
     .split('\n');
 
-  const out = [];
+  const out: string[] = [];
   for (const raw of lines) {
     let line = raw.trim();
     // Tables and rules.
@@ -37,4 +37,3 @@ function toSpeakable(markdown) {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-module.exports = { toSpeakable };

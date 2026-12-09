@@ -1,9 +1,7 @@
 // Speech models: Whisper for voice input (kind `transcribe`) and Kokoro for
 // reading replies aloud (kind `speak`). List what the framework offers,
-// download one with progress, cancel, remove, and read text aloud. The
-// framework does the work (`/v1/audio/*`); this relays it to the renderer.
-
-const { toSpeakable } = require('./speakable-text');
+// download one with progress, cancel, remove. The framework does the work
+// (`/v1/audio/models`); this relays it to the renderer.
 
 // Latest progress per download in flight, so a Settings page opened
 // mid-download picks up where it is instead of showing 0%.
@@ -95,28 +93,6 @@ function registerSpeechModelHandlers({ ipcMain, getBaseUrl, getWindow }) {
   ipcMain.handle('speech-model-delete', (_event, id) =>
     call('DELETE', `/v1/audio/models/${encodeURIComponent(id)}`));
 
-  // A reply read aloud: its markdown made plain, then a WAV file back.
-  ipcMain.handle('speech-speak', async (_event, { text, model, voice } = {}) => {
-    const baseUrl = getBaseUrl();
-    if (!baseUrl) return { success: false, error: 'Docent is still starting. Try again in a moment.' };
-    const input = toSpeakable(text);
-    if (!input) return { success: false, error: 'There is nothing in this reply to read aloud.' };
-    try {
-      const response = await fetch(`${baseUrl}/v1/audio/speech`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input, model, voice }),
-      });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        return { success: false, error: body?.detail || `HTTP ${response.status}` };
-      }
-      return { success: true, audio: new Uint8Array(await response.arrayBuffer()) };
-    } catch (err) {
-      console.error('[Speech] read aloud failed:', err);
-      return { success: false, error: err.message };
-    }
-  });
 }
 
 module.exports = { registerSpeechModelHandlers };
