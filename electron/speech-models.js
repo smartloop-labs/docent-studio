@@ -96,7 +96,7 @@ function registerSpeechModelHandlers({ ipcMain, getBaseUrl, getWindow }) {
     call('DELETE', `/v1/audio/models/${encodeURIComponent(id)}`));
 
   // A reply read aloud: its markdown made plain, then a WAV file back.
-  ipcMain.handle('speech-speak', async (_event, { text, model } = {}) => {
+  ipcMain.handle('speech-speak', async (_event, { text, model, voice } = {}) => {
     const baseUrl = getBaseUrl();
     if (!baseUrl) return { success: false, error: 'Docent is still starting. Try again in a moment.' };
     const input = toSpeakable(text);
@@ -105,7 +105,7 @@ function registerSpeechModelHandlers({ ipcMain, getBaseUrl, getWindow }) {
       const response = await fetch(`${baseUrl}/v1/audio/speech`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input, model }),
+        body: JSON.stringify({ input, model, voice }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);

@@ -42,6 +42,19 @@ export async function setVoiceModel(id: string): Promise<void> {
   await storageService.setSetting(VOICE_MODEL_SETTING, id);
 }
 
+/** The voice replies are read aloud in, chosen in Settings. */
+export const VOICE_SETTING = 'voice_output_voice';
+export const DEFAULT_VOICE = 'af_heart';
+
+export async function getVoice(): Promise<string> {
+  const saved = await storageService.getSetting(VOICE_SETTING);
+  return typeof saved === 'string' && saved ? saved : DEFAULT_VOICE;
+}
+
+export async function setVoice(id: string): Promise<void> {
+  await storageService.setSetting(VOICE_SETTING, id);
+}
+
 const query = (model: string) => `?model=${encodeURIComponent(model)}`;
 
 /** A failure whose message is already fit to show. */

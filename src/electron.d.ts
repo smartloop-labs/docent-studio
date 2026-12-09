@@ -27,6 +27,17 @@ export interface ModelDownloadState {
 /** A speech model the framework offers: Whisper for voice input, Kokoro for reading aloud. */
 export type SpeechModelKind = 'transcribe' | 'speak';
 
+/** A voice a read-aloud model can read with. */
+export interface SpeechVoice {
+  /** What reading aloud takes as `voice`. */
+  id: string;
+  name: string;
+  accent: 'american' | 'british';
+  gender: 'female' | 'male';
+  /** Used when none is chosen. */
+  default: boolean;
+}
+
 export interface SpeechModel {
   id: string;
   label: string;
@@ -38,6 +49,8 @@ export interface SpeechModel {
   bundled: boolean;
   downloading: boolean;
   default: boolean;
+  /** What a `speak` model can read with; empty for `transcribe`. */
+  voices: SpeechVoice[];
   /** Set while downloading, when the main process has heard progress. */
   percent?: number;
 }
@@ -521,7 +534,7 @@ export interface ElectronAPI {
   /** Ask for the microphone (macOS prompts once); whether it may be used. */
   requestMicrophone: () => Promise<boolean>;
   /** Read text (a reply's markdown) aloud; resolves with a WAV file. */
-  speakText: (text: string, model?: string) => Promise<{ success: boolean; audio?: Uint8Array; error?: string }>;
+  speakText: (text: string, model?: string, voice?: string) => Promise<{ success: boolean; audio?: Uint8Array; error?: string }>;
   /** Speech models: Whisper for voice input, Kokoro for reading aloud. */
   speechModels: {
     list: (kind?: SpeechModelKind) => Promise<{ success: boolean; models?: SpeechModel[]; error?: string }>;

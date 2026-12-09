@@ -24,8 +24,7 @@ import DeleteAccountDialog from '@/app/components/delete-account-dialog';
 import { LogoMark } from '@/app/components/logo';
 import PlanUsageCard from '@/app/components/plan-usage-card';
 import VoiceSettingsCard from '@/app/components/voice-settings-card';
-import SpeechModelPicker from '@/app/components/speech-model-picker';
-import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
+import ReadAloudSettingsCard from '@/app/components/read-aloud-settings-card';
 
 import type { StorageCleanupRequest, StorageUsage } from '@/electron';
 
@@ -1023,23 +1022,13 @@ export default function SettingsPage() {
                         }}
                     />
 
-                    {/* Read aloud — which voice model replies are read with */}
-                    <Box className="mb-6 md:mb-8 p-4 md:p-6 rounded-xl" sx={{ bgcolor: 'var(--sl-bg-surface-1)', border: '1px solid var(--sl-border-default)' }}>
-                        <Box className="flex items-center gap-2 mb-4 md:mb-6">
-                            <VolumeUpOutlinedIcon sx={{ color: 'var(--sl-brand-primary)', fontSize: { xs: 20, md: 24 } }} />
-                            <h2 className="text-lg md:text-xl font-semibold" style={{ color: 'var(--sl-text-primary)' }}>Read aloud</h2>
-                        </Box>
-                        <Box className="p-4" sx={{ bgcolor: 'var(--sl-white-alpha-5)', borderRadius: '12px', border: '1px solid var(--sl-border-subtle)' }}>
-                            <SpeechModelPicker
-                                kind="speak"
-                                onStorageChanged={loadStorage}
-                                onSaved={(ok) => {
-                                    setSaveMessage(ok ? 'Settings saved' : 'Failed to save');
-                                    setTimeout(() => setSaveMessage(''), 2000);
-                                }}
-                            />
-                        </Box>
-                    </Box>
+                    <ReadAloudSettingsCard
+                        onStorageChanged={loadStorage}
+                        onSaved={(ok) => {
+                            setSaveMessage(ok ? 'Settings saved' : 'Failed to save');
+                            setTimeout(() => setSaveMessage(''), 2000);
+                        }}
+                    />
 
                     {/* Analytics */}
                     <Box className="mb-6 md:mb-8 p-4 md:p-6 rounded-xl" sx={{ bgcolor: 'var(--sl-bg-surface-1)', border: '1px solid var(--sl-border-default)' }}>
