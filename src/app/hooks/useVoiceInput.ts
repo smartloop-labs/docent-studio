@@ -3,6 +3,7 @@ import {
   prepareSpeech, speechStatus, transcribeSpeech, getSpeechModel, SpeechError, SPEECH_SAMPLE_RATE, DEFAULT_SPEECH_MODEL,
 } from '@/app/services/speech.service';
 import { getSavedMicrophone, openMicrophone } from '@/app/services/microphone';
+import { warmReadAloud } from '@/app/services/read-aloud';
 import captureUrl from '@/app/workers/pcm-capture.worklet.js?url&no-inline';
 
 /**
@@ -230,6 +231,8 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
         await prepareSpeech(s.model);
         s.loading = undefined;
         show(s);
+        // Someone talking to the chat will likely listen to the reply.
+        warmReadAloud();
       }).catch((err) => {
         console.error('Voice input: could not get ready', err);
         if (s.dead) return;

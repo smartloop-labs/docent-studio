@@ -41,6 +41,7 @@ import LinkIcon from '@mui/icons-material/Link';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 
 import { CopyToClipboard } from 'react-copy-to-clipboard';
+import ReadAloudButton from '@/app/components/read-aloud-button';
 
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import PowerOutlinedIcon from '@mui/icons-material/PowerOutlined';
@@ -1624,6 +1625,7 @@ export default function Chat(props: {
                                   </button>
                                 </Tooltip>
                               </CopyToClipboard>
+                              <ReadAloudButton text={showSkillDrafts(unwrapReplyEnvelope(msg.content))} />
                               {/* Thumbs up */}
                               {(() => {
                                 const feedbackId = msg.message_id || msg.id;

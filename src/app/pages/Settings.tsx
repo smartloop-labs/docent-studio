@@ -24,6 +24,7 @@ import DeleteAccountDialog from '@/app/components/delete-account-dialog';
 import { LogoMark } from '@/app/components/logo';
 import PlanUsageCard from '@/app/components/plan-usage-card';
 import VoiceSettingsCard from '@/app/components/voice-settings-card';
+import ReadAloudSettingsCard from '@/app/components/read-aloud-settings-card';
 
 import type { StorageCleanupRequest, StorageUsage } from '@/electron';
 
@@ -1021,6 +1022,14 @@ export default function SettingsPage() {
                         }}
                     />
 
+                    <ReadAloudSettingsCard
+                        onStorageChanged={loadStorage}
+                        onSaved={(ok) => {
+                            setSaveMessage(ok ? 'Settings saved' : 'Failed to save');
+                            setTimeout(() => setSaveMessage(''), 2000);
+                        }}
+                    />
+
                     {/* Analytics */}
                     <Box className="mb-6 md:mb-8 p-4 md:p-6 rounded-xl" sx={{ bgcolor: 'var(--sl-bg-surface-1)', border: '1px solid var(--sl-border-default)' }}>
                         <Box className="flex items-center gap-2 mb-4 md:mb-6">
@@ -1108,7 +1117,7 @@ export default function SettingsPage() {
                                     label: 'Voice models',
                                     color: SPEECH_MODELS_COLOR,
                                     bytes: speechModels,
-                                    title: `Voice models — ${formatBytes(speechModels)}. The larger voice models you downloaded. Cleaning never touches these; remove them from Voice input above.`,
+                                    title: `Voice models — ${formatBytes(speechModels)}. The larger voice models you downloaded. Cleaning never touches these; remove them from Voice input or Read aloud above.`,
                                 },
                                 ...cats.map((c) => ({
                                     key: c.key,

@@ -29,6 +29,48 @@ export async function setSpeechModel(id: string): Promise<void> {
   await storageService.setSetting(SPEECH_MODEL_SETTING, id);
 }
 
+/** The model replies are read aloud with, chosen in Settings. */
+export const VOICE_MODEL_SETTING = 'voice_output_model';
+export const DEFAULT_VOICE_MODEL = 'kokoro';
+
+export async function getVoiceModel(): Promise<string> {
+  const saved = await storageService.getSetting(VOICE_MODEL_SETTING);
+  return typeof saved === 'string' && saved ? saved : DEFAULT_VOICE_MODEL;
+}
+
+export async function setVoiceModel(id: string): Promise<void> {
+  await storageService.setSetting(VOICE_MODEL_SETTING, id);
+}
+
+/** The voice replies are read aloud in, chosen in Settings. */
+export const VOICE_SETTING = 'voice_output_voice';
+export const DEFAULT_VOICE = 'af_heart';
+
+export async function getVoice(): Promise<string> {
+  const saved = await storageService.getSetting(VOICE_SETTING);
+  return typeof saved === 'string' && saved ? saved : DEFAULT_VOICE;
+}
+
+export async function setVoice(id: string): Promise<void> {
+  await storageService.setSetting(VOICE_SETTING, id);
+}
+
+/** How fast replies are read, chosen in Settings: 1 is Kokoro's own pace. */
+export const VOICE_SPEED_SETTING = 'voice_output_speed';
+export const DEFAULT_VOICE_SPEED = 1;
+export const VOICE_SPEED_RANGE = { min: 0.75, max: 1.5, step: 0.05 } as const;
+
+export async function getVoiceSpeed(): Promise<number> {
+  const saved = Number(await storageService.getSetting(VOICE_SPEED_SETTING));
+  return Number.isFinite(saved) && saved >= VOICE_SPEED_RANGE.min && saved <= VOICE_SPEED_RANGE.max
+    ? saved
+    : DEFAULT_VOICE_SPEED;
+}
+
+export async function setVoiceSpeed(speed: number): Promise<void> {
+  await storageService.setSetting(VOICE_SPEED_SETTING, speed);
+}
+
 const query = (model: string) => `?model=${encodeURIComponent(model)}`;
 
 /** A failure whose message is already fit to show. */
