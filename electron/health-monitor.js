@@ -9,6 +9,9 @@ let getWindow = null;
 // Poll at the active cadence until this time even when nothing is indexing yet —
 // covers the gap between a project import returning and SLP starting to index.
 let activeUntil = 0;
+// Bumped by each tick; only the latest may reschedule, so a poke() that lands
+// mid-poll doesn't leave a second polling loop running.
+let generation = 0;
 
 function send(channel, data) {
   const win = getWindow?.();
@@ -56,8 +59,9 @@ async function pollOnce() {
 
 async function tick() {
   if (!started) return;
+  const mine = ++generation;
   const next = await pollOnce();
-  if (started) {
+  if (started && mine === generation) {
     timeoutId = setTimeout(tick, next);
   }
 }
